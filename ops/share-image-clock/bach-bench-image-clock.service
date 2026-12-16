@@ -1,0 +1,16 @@
+[Unit]
+Description=Check Bach Vault and dispatch the Site share image job
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+EnvironmentFile=/srv/bach-bench-image-clock/private/app.env
+LoadCredential=github-app.pem:/srv/bach-bench-image-clock/private/github-app.pem
+ExecStart=/usr/bin/python3 -I /srv/bach-bench-image-clock/share-image-clock.py
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=120
