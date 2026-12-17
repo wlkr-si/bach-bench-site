@@ -1,5 +1,7 @@
 # Bach Bench Site
 
+[![Part of WLKR.SI](https://wlkr.si/badge.svg)](https://wlkr.si)
+
 Bach Bench gives AI models the same instruction to compose an original
 15-second instrumental with a visual that moves to it. Each published Piece
 can be played and compared using measurements of the recording. Listeners
