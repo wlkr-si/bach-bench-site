@@ -1,0 +1,25 @@
+---
+import { labIdentity } from '../lib/lab-identity.mjs';
+import { isOutline, shapePath } from '../lib/lab-shape.mjs';
+
+interface Props {
+  lab: string | null;
+}
+const { color, shape } = labIdentity(Astro.props.lab ?? '');
+const outline = isOutline(shape);
+---
+
+<svg class="lab-mark" viewBox="-7.5 -7.5 15 15" width="12" height="12" aria-hidden="true">
+  <path
+    d={shapePath(shape, 5)}
+    fill={outline ? 'none' : color}
+    stroke={outline ? color : undefined}
+    stroke-width={outline ? 2 : undefined}></path>
+</svg>
+
+<style>
+  .lab-mark {
+    display: block;
+    flex: none;
+  }
+</style>

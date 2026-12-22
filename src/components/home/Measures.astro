@@ -1,0 +1,124 @@
+---
+import { scoreMetrics } from '../../lib/scores';
+import LabMark from '../LabMark.astro';
+
+const { pieces } = Astro.locals.vault;
+const shown = 8;
+const say = {
+  complexity: 'How much is going on in the sound and the picture.',
+  sync: 'How closely the picture moves with the sound.',
+  uniqueness: 'How unlike every other Piece this one is.',
+};
+const lists = (['complexity', 'sync', 'uniqueness'] as const).map((key) => ({
+  key,
+  label: scoreMetrics.find((metric) => metric.key === key)!.label,
+  say: say[key],
+  rows: pieces
+    .flatMap((piece) => (piece.scores[key] == null ? [] : [{ piece, value: piece.scores[key] }]))
+    .sort((a, b) => b.value - a.value)
+    .slice(0, shown),
+}));
+---
+
+<div class="measures">
+  {
+    lists.map(({ label, say, rows }) => (
+      <section>
+        <h3>{label}</h3>
+        <p>{say}</p>
+        <ul role="list">
+          {rows.map(({ piece, value }) => (
+            <li>
+              <button type="button" data-play-piece={piece.slug} aria-label={`Play ${piece.title} by ${piece.modelName}. ${label} ${Math.round(value)} out of 100`}>
+                <span><LabMark lab={piece.lab} /><b>{piece.modelName}</b></span>
+                <data value={value}>{Math.round(value)}</data>
+                <i style={`--value:${value / 100}`} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</div>
+
+<style>
+  .measures {
+    display: grid;
+    gap: 48px clamp(32px, 5vw, 80px);
+  }
+  h3 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  p {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  ul {
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+    width: 100%;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+  }
+  span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  b {
+    overflow: hidden;
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-on] b {
+    font-weight: 600;
+  }
+  data {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  i {
+    grid-column: 1 / -1;
+    height: 4px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--line);
+  }
+  i::after {
+    content: '';
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--ink);
+    transform: translateX(calc((var(--value) - 1) * 100%));
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button:hover b {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+  }
+  @media (min-width: 900px) {
+    .measures {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

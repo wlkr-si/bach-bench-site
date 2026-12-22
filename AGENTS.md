@@ -11,13 +11,20 @@ Read the catalogue from the Vault. Never publish
 attempt counts, opinions about Pieces or rankings of the music. Use the term
 Piece. Show the recorded picture and sound at full quality.
 
+Read https://board.wlkr.si/guide.md before designing anything. The home page
+is eight bars of cut glass that play the Piece. The gallery lists every Piece
+by its detected notes. Pages follow the device between light and dark. The
+player, the artwork and exported images stay dark. Take colours from
+`src/styles/global.css` and give both values with `light-dark()`.
+
 Keep the navigation minimal. Use quiet text buttons and restrained links.
 Avoid pill buttons, underlined back links, and lines under section headings.
 On Listen, the player is the exception: a round white play button carrying
 the rainbow glow, icon buttons for the other controls, and a scrubber. Keep
 every control at least 44 px and inside the first screen on phones.
-Keep existing table row lines. Use the white Listen button with its rainbow
-glow once per screen. Keep Anthropic, OpenAI, xAI and Google on one line in
+Keep existing table row lines. Let light in at one place per page: the glass
+on the home page, the beam at the playhead in the gallery, the glow under play
+on Listen. Keep Anthropic, OpenAI, xAI and Google on one line in
 chart exports. Place the lab legend inside the chart, highlight that lab's
 models on hover or tap, and put the italic description in the footnote.
 Keep PNG, SVG and copy-link actions under the WLKR.SI mark. Use Analysis as

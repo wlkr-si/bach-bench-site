@@ -11,10 +11,9 @@ interface Props {
     posterUrl: string;
     clipUrl: string;
   };
-  eager: boolean;
 }
 
-const { piece, eager } = Astro.props;
+const { piece } = Astro.props;
 const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
 ---
 
@@ -26,7 +25,7 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
         alt=""
         width="1080"
         height="1350"
-        loading={eager ? 'eager' : 'lazy'}
+        loading="lazy"
         decoding="async"
       />
     </span>
@@ -65,7 +64,7 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
     position: relative;
     display: block;
     aspect-ratio: 4 / 5;
-    background: var(--raised);
+    background: #000;
   }
   img {
     display: block;
@@ -73,8 +72,6 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
     height: 100%;
     object-fit: contain;
   }
-  /* Sits exactly over the poster; only the button takes clicks, so the
-     rest of the tile still opens the Piece. */
   .layer {
     position: absolute;
     top: 0;
@@ -98,7 +95,7 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
   .progress {
     display: block;
     height: 2px;
-    background: rgb(255 255 255 / 12%);
+    background: var(--line);
     opacity: 0;
   }
   li[data-state] .progress {
@@ -111,7 +108,6 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
     transform-origin: left center;
     transform: scaleX(0);
   }
-  /* Sits just below the poster, beside the title, so nothing covers the visual. */
   .play {
     position: absolute;
     z-index: 1;
@@ -131,7 +127,7 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
   .wait-icon {
     width: 12px;
     height: 12px;
-    border: 1.5px solid rgb(255 255 255 / 25%);
+    border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent);
     border-top-color: currentColor;
     border-radius: 999px;
     animation: tile-spin 800ms linear infinite;
@@ -182,8 +178,8 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
 
 <script>
   import { allowPlayback, canStreamClip, downloadClip } from '../../lib/clip-buffer';
+  import { takeTurn } from '../../lib/one-player';
 
-  // One tile plays at a time. Clips load only when a tile is first played.
   type Tile = {
     tile: HTMLElement;
     button: HTMLButtonElement;
@@ -202,6 +198,9 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
     return entry;
   }
   let active: Tile | undefined;
+  function stopAll() {
+    if (active) reset(active);
+  }
 
   function label(entry: Tile, playing: boolean) {
     entry.button.setAttribute(
@@ -277,6 +276,7 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
       return;
     }
     if (active && active !== entry) reset(active);
+    takeTurn(stopAll);
     active = entry;
     tile.dataset.state = video.readyState < 3 ? 'loading' : 'playing';
     if (video.hasAttribute('src') || canStreamClip() || !tile.hasAttribute('data-buffer')) {
@@ -299,9 +299,6 @@ const canBuffer = vaultMediaAllowsCors(Astro.url.origin);
     });
   });
 
-  const stopAll = () => {
-    if (active) reset(active);
-  };
   addEventListener('pagehide', stopAll);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) active?.video?.pause();

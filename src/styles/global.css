@@ -1,25 +1,29 @@
 @import 'tailwindcss';
 
-/* WLKR.SI dark tokens. One accent, used for focus, progress and the dot. */
 :root {
-  color-scheme: dark;
-  --paper: #010101;
-  --ink: #f7f7f7;
-  --muted: #a0a0a0;
-  --faint: #6b6b6b;
-  --line: #1f1f1f;
-  --line-strong: #343434;
-  --soft: #0f0f0f;
-  --raised: #191919;
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff, #010101);
+  --ink: light-dark(#010101, #f7f7f7);
+  --ink-hover: light-dark(#333333, #d9d9d9);
+  --muted: light-dark(#696969, #a0a0a0);
+  --faint: light-dark(#737373, #6b6b6b);
+  --line: light-dark(#ececec, #1f1f1f);
+  --line-strong: light-dark(#cfcfcf, #343434);
+  --soft: light-dark(#f3f3f3, #0f0f0f);
+  --raised: light-dark(#ececec, #191919);
   --brand: #33f282;
-  --glass: rgb(1 1 1 / 52%);
-  --glass-line: rgb(255 255 255 / 14%);
+  --focus: light-dark(#0c8a43, #33f282);
+  --glass: light-dark(rgb(255 255 255 / 72%), rgb(1 1 1 / 52%));
+  --glass-line: light-dark(rgb(1 1 1 / 14%), rgb(255 255 255 / 14%));
   --gutter: 16px;
   --radius: 6px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --spectrum: linear-gradient(90deg, #ff6d1b, #ffee55, #5bff89, #4d8aff, #6b5fff, #ff64f9, #ff6565, #ff6d1b);
   --font: 'Geist Variable', 'Helvetica Neue', Arial, sans-serif;
   --mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+:root[data-dark] {
+  color-scheme: dark;
 }
 @media (min-width: 900px) {
   :root {
@@ -73,7 +77,7 @@ dd {
   margin: 0;
 }
 :focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 .sr-only {
@@ -153,7 +157,7 @@ dd {
   box-shadow: inset 0 0 0 1px var(--glass-line);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   backdrop-filter: blur(16px) saturate(140%);
-  color: #f7f7f7;
+  color: var(--ink);
   cursor: pointer;
   transition:
     background-color 120ms ease,
@@ -166,8 +170,8 @@ dd {
 }
 @media (hover: hover) and (pointer: fine) {
   .icon-button:hover {
-    background: rgb(40 40 40 / 72%);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 24%);
+    background: light-dark(rgb(240 240 240 / 80%), rgb(40 40 40 / 72%));
+    box-shadow: inset 0 0 0 1px light-dark(rgb(1 1 1 / 24%), rgb(255 255 255 / 24%));
   }
 }
 .icon-button:active {
