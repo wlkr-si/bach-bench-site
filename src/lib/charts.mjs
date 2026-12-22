@@ -2,6 +2,7 @@ import { readDetail } from './vault';
 import chartFonts from '../styles/chart-fonts.css?raw';
 import { labIdentity, slug } from './lab-identity.mjs';
 import { ANALYSIS_CHARTS } from './analysis-charts.mjs';
+import { MARK_D, MARK_HEIGHT, MARK_WIDTH } from './mark.mjs';
 import { HOME_COLUMNS, HOME_NAME_BAND, HOME_SAY, homeCaption } from './home-charts.mjs';
 import { provenance } from './results';
 
@@ -101,8 +102,7 @@ const f1 = n => Math.round(n * 10) / 10;
 function T(x, y, str, { size, weight = 500, fill = COLOR.text, mono = false, italic = false, anchor = 'start', halo = 0, ls = 0, attrs = '' }){
   return `<text x="${f1(x)}" y="${f1(y)}" font-family="${mono ? MONO : SANS}" font-size="${size}" font-weight="${weight}"${italic ? ' font-style="italic"' : ''} fill="${fill}"${anchor !== 'start' ? ` text-anchor="${anchor}"` : ''}${ls ? ` letter-spacing="${ls}"` : ''}${halo ? ` stroke="${COLOR.card}" stroke-width="${halo}" stroke-linejoin="round" paint-order="stroke"` : ''} ${attrs}>${esc(str)}</text>`;
 }
-const BRAND_D = ['M-87,-5 C-87,-53 -47,-92 1,-92 C49,-92 89,-53 89,-5 C89,3 83,9 75,9 C67,9 61,3 61,-5 C61,-38 34,-64 1,-64 C-32,-64 -59,-38 -59,-5 C-59,3 -65,9 -73,9 C-81,9 -87,3 -87,-5 Z','M-92,24 C-94,17 -89,12 -82,12 H68 C76,12 81,18 79,25 C70,65 35,91 -7,91 C-48,91 -82,64 -92,24 Z'];
-const brandG = (cx, cy, px, fill = COLOR.ink) => `<g transform="translate(${f1(cx)} ${f1(cy)}) scale(${f1(px / 200 * 1000) / 1000})" fill="${fill}"><g transform="rotate(-24)"><path transform="translate(0 -7)" d="${BRAND_D[0]}"/><path transform="translate(0 8)" d="${BRAND_D[1]}"/></g></g>`;
+const brandG = (cx, cy, px, fill = COLOR.ink) => `<g transform="translate(${f1(cx)} ${f1(cy)}) scale(${f1(px / MARK_WIDTH * 1000) / 1000}) translate(${-MARK_WIDTH / 2} ${-MARK_HEIGHT / 2})" fill="${fill}"><path d="${MARK_D}"/></g>`;
 const brandSvg = px => `<svg width="${px}" height="${px}" viewBox="-100 -100 200 200" aria-hidden="true">${brandG(0, 0, 200, 'currentColor')}</svg>`;
 
 /* ============ 6. SCALES & AXES ============ */
