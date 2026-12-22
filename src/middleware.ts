@@ -1,4 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
+import { labIdentity } from './lib/lab-identity.mjs';
 import { readDetail, readIndex } from './lib/vault';
 import { readShareImages } from './lib/share-images';
 
@@ -10,7 +11,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { url, cookies, locals } = context;
   const path = url.pathname.replace(/\/$/, '') || '/';
   const pieceRoute = path.match(/^\/p\/([^/]+)(\/analytics)?$/);
-  if (!pieceRoute && !['/', '/listen', '/gallery', '/gallery/more', '/analysis'].includes(path)) return next();
+  if (!pieceRoute && !['/', '/listen', '/gallery', '/analysis'].includes(path)) return next();
 
   let staging: string | undefined;
   if (url.hostname === previewHost) {
@@ -38,7 +39,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     (url.hostname === previewHost && url.searchParams.get('vault') === 'staging-images');
   try {
     locals.vault = await readIndex(staging, imageStaging);
-    if ((!staging || imageStaging) && !imageRender && (pieceRoute || path === '/' || path === '/analysis')) {
+    locals.vault.pieces.forEach(({ lab }) => labIdentity(lab ?? ''));
+    if ((!staging || imageStaging) && !imageRender && (pieceRoute || path === '/analysis')) {
       locals.shareImage = readShareImages(imageStaging ? 'staging' : 'live', locals.vault.revision);
     }
     if (pieceRoute) {

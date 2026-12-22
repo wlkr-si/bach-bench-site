@@ -1,9 +1,9 @@
 import { readDetail } from './vault';
 import chartFonts from '../styles/chart-fonts.css?raw';
 import { labIdentity, slug } from './lab-identity.mjs';
+import { isOutline, shapePath } from './lab-shape.mjs';
 import { ANALYSIS_CHARTS } from './analysis-charts.mjs';
 import { MARK_D, MARK_HEIGHT, MARK_WIDTH } from './mark.mjs';
-import { HOME_COLUMNS, HOME_NAME_BAND, HOME_SAY, homeCaption } from './home-charts.mjs';
 import { provenance } from './results';
 
 'use strict';
@@ -17,8 +17,14 @@ import { provenance } from './results';
    ===================================================================== */
 
 /* ============ 1. TOKENS ============ */
-const COLOR = { card:'#0a0a0a', ink:'#f7f7f7', text:'#d4d4d4', muted:'#a0a0a0', tick:'#8f8f8f', faint:'#6b6b6b',
+const NIGHT = { card:'#0a0a0a', ink:'#f7f7f7', text:'#d4d4d4', muted:'#a0a0a0', tick:'#8f8f8f', faint:'#6b6b6b',
   axis:'#2e2e2e', grid:'#161616', quad:'#0d1c13', quadEdge:'#2a4a36', hull:'#121212', hullEdge:'#1d1d1d', ref:'#9a9a9a', leader:'#5c5c5c', demo:'#d4a017' };
+const DAY = { card:'#ffffff', ink:'#010101', text:'#2b2b2b', muted:'#696969', tick:'#737373', faint:'#737373',
+  axis:'#d0d0d0', grid:'#ebebeb', quad:'#ebfbf1', quadEdge:'#a5dcbc', hull:'#f5f5f5', hullEdge:'#e6e6e6', ref:'#6b6b6b', leader:'#a5a5a5', demo:'#8a6500' };
+const darkPage = matchMedia('(prefers-color-scheme: dark)');
+const COLOR = {};
+const dressPage = () => Object.assign(COLOR, darkPage.matches ? NIGHT : DAY);
+dressPage();
 const SANS = "Geist, 'Helvetica Neue', Arial, sans-serif", MONO = "'Geist Mono', ui-monospace, Menlo, monospace";
 /* Two densities of the same primitives. `page` is the on-site rendering at
    1 CSS px per unit; `feed` is the exported image (1600×900 / 1080×1350) sized
@@ -74,11 +80,11 @@ const M = {
   time:       { better:'low', label:'Time to make', lower:'time to make', axis:'Time to make (s)', get:p => p.timeSeconds, log:true, na:'Not recorded', tick:fmtSecTick, fmt:v => Math.round(v) + ' s', say:'Time to make runs from sending the Instruction to receiving the finished reply.' },
   thinking:   { better:'low', label:'Thinking tokens', lower:'thinking tokens', axis:'Thinking tokens', get:p => p.thinkingTokens, log:true, na:'Not reported', tick:fmtK, fmt:fmtInt, say:SAY_TOKENS },
   output:     { better:'low', label:'Output tokens', lower:'output tokens', axis:'Output tokens', get:p => p.outputTokens, log:true, na:'Not reported', tick:fmtK, fmt:fmtInt, say:SAY_TOKENS },
-  complexity: { better:'high', label:'Complexity', axis:'Complexity', get:p => p.complexity, score:true, na:'Not scored', tick:String, fmt:fmtScore, say:HOME_SAY.complexity },
+  complexity: { better:'high', label:'Complexity', axis:'Complexity', get:p => p.complexity, score:true, na:'Not scored', tick:String, fmt:fmtScore, say:'Complexity measures how much is going on: pitches, rhythm, range and change in the sound, and detail, colour and motion in the picture. A fixed formula scores each recorded Clip from 0 to 100.' },
   music:      { better:'high', label:'Music complexity', axis:'Music complexity', get:p => p.musicComplexity, score:true, na:'Not scored', tick:String, fmt:fmtScore, say:'Music complexity is the sound half of Complexity, by a fixed formula.' },
   picture:    { better:'high', label:'Picture complexity', axis:'Picture complexity', get:p => p.pictureComplexity, score:true, na:'Not scored', tick:String, fmt:fmtScore, say:'Picture complexity is the image half of Complexity, by a fixed formula.' },
-  sync:       { better:'high', label:'Sync', axis:'Sync', get:p => p.sync, score:true, na:'Not scored', tick:String, fmt:fmtScore, say:HOME_SAY.sync },
-  uniqueness: { better:'high', label:'Uniqueness', axis:'Uniqueness', get:p => p.uniqueness, score:true, na:'Not scored', tick:String, fmt:fmtScore, say:HOME_SAY.uniqueness },
+  sync:       { better:'high', label:'Sync', axis:'Sync', get:p => p.sync, score:true, na:'Not scored', tick:String, fmt:fmtScore, say:'Sync measures how closely visible changes line up with audible attacks and shifts in the sound. A fixed formula scores each recorded Clip from 0 to 100.' },
+  uniqueness: { better:'high', label:'Uniqueness', axis:'Uniqueness', get:p => p.uniqueness, score:true, na:'Not scored', tick:String, fmt:fmtScore, say:'Uniqueness measures how far each Piece’s sound, picture, structure and title sit from every other published Piece. A fixed formula scores it from 0 to 100, so it shifts as Pieces are added.' },
   balance:    { better:'high', label:'Balance', axis:'Balance', get:p => p.balance, score:true, na:'Not scored', tick:String, fmt:fmtScore, say:'Balance is the lowest of a Piece’s field standings on Complexity, Sync and Uniqueness, so it shifts as models are added.' },
   release:    { label:'Model release', axis:'Model release', get:p => parseDate(p.releaseDate), time:true, na:'Release date unknown', fmt:fmtDate, say:'Release date is the lab’s announcement date.' },
 };
@@ -277,27 +283,6 @@ function labelCand(id, fam, text, ax, ay, S, o = {}){
 const markObstacle = (m, S) => ({ x: m.X - S.mk * 1.45, y: m.Y - S.mk * 1.45, w: S.mk * 2.9, h: S.mk * 2.9, owner: m.id, mark: true });
 
 /* ============ 9. MARKS ============ */
-function poly(n, R, rot, inner){ const pts = [], m = inner ? n * 2 : n; for (let i = 0; i < m; i++){ const a = rot + i * Math.PI * 2 / m, rad = inner && i % 2 ? inner : R; pts.push(`${f1(Math.cos(a) * rad)},${f1(Math.sin(a) * rad)}`); } return 'M' + pts.join('L') + 'Z'; }
-function shapePath(shape, s){
-  const base = shape.replace(/O$/, '');
-  switch (base){
-    case 'circle': case 'ring': { const r = base === 'ring' ? s * .95 : s; return `M${-r},0a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0Z`; }
-    case 'square': { const h = s * .88; return `M${f1(-h)},${f1(-h)}H${f1(h)}V${f1(h)}H${f1(-h)}Z`; }
-    case 'sun': return poly(8, s * 1.4, -Math.PI / 2, s * .74);
-    case 'star': return poly(5, s * 1.5, -Math.PI / 2, s * .72);
-    case 'triangle': return poly(3, s * 1.5, -Math.PI / 2).replace(/,(-?[\d.]+)/g, (_, y) => ',' + f1(+y + s * .25));
-    case 'triangleDown': return poly(3, s * 1.5, Math.PI / 2).replace(/,(-?[\d.]+)/g, (_, y) => ',' + f1(+y - s * .25));
-    case 'diamond': return poly(4, s * 1.28, -Math.PI / 2);
-    case 'hexagon': return poly(6, s * 1.1, 0);
-    case 'cross': case 'plus': {
-      const a = s * 1.25, t = s * .5, P = [[-t,-a],[t,-a],[t,-t],[a,-t],[a,t],[t,t],[t,a],[-t,a],[-t,t],[-a,t],[-a,-t],[-t,-t]];
-      const rot = base === 'cross' ? Math.PI / 4 : 0, c = Math.cos(rot), si = Math.sin(rot);
-      return 'M' + P.map(([x, y]) => `${f1(x * c - y * si)},${f1(x * si + y * c)}`).join('L') + 'Z';
-    }
-  }
-  return shapePath('circle', s);
-}
-const isOutline = shape => shape === 'ring' || shape.endsWith('O');
 /* One marker for every chart: filled shapes get a surface ring so overlaps
    stay separable; outline shapes get a surface fill. `hlr` is the selection ring. */
 function markerSVG(L, S, size = S.mk, sel = true){
@@ -519,7 +504,7 @@ function renderMap(ctx){
 
 /* COLUMNS — one vertical bar per model, tallest first, values on top, lab
    shape under each bar and the model name slanted below it. Scores share a
-   fixed 0–100 scale so the three home charts read against each other. */
+   fixed 0–100 scale so the score charts read against each other. */
 function renderColumns(ctx){
   const { S, w, def } = ctx, vm = M[def.value];
   const rows = ctx.pieces.filter(p => vm.get(p) != null).sort((a, b) => vm.get(b) - vm.get(a) || a.name.localeCompare(b.name))
@@ -536,8 +521,7 @@ function renderColumns(ctx){
   const size = Math.min(S.tick, slot * .62), mk = Math.min(S.mk, slot * .3), Sx = Object.assign({}, S, { mk });
   const bw = Math.max(2, Math.min(slot * .68, S.mk * 5)), rr = Math.min(bw / 2, S.hair * 2.5);
   // a fixed height (the page's plot or an export frame) holds the bars and the slanted names together
-  // on the page the home charts keep one height for the names, so their cards match the space held for them
-  const top = size * 1.6, below = mk * 3.4 + S.labelGap * 2, nameH = Math.max(nameW * SIN + S.hair, ctx.exp ? 0 : def.nameBand || 0);
+  const top = size * 1.6, below = mk * 3.4 + S.labelGap * 2, nameH = nameW * SIN + S.hair;
   const plotH = ctx.exp ? Math.max(S.rowH * 3, ctx.h - top - below - nameH) : ctx.h || S.rowH * 10, base = top + plotH;
   const sc = linScale(0, 100, base, top);
   const nameY = base + below, H = nameY + nameH;
@@ -630,11 +614,9 @@ const CHARTS = [
   { key:'words', render:renderWords, controls:[], defaults:{},
     title: () => 'Words in titles', caption: () => 'Each mark is one model that used the word in its Piece’s title. Words like “the” are left out.',
     tip: () => [] },
-  ...['complexity', 'sync', 'uniqueness'].map(k => ({ key:'col-' + k, home:true, render:renderColumns, value:k, limit:HOME_COLUMNS, nameBand:HOME_NAME_BAND, controls:[], defaults:{},
-    title: () => M[k].label, height: () => 168,
-    caption: () => homeCaption(k, visiblePieces().filter(p => M[k].get(p) != null).length),
+  ...['complexity', 'uniqueness'].map(k => ({ key:'col-' + k, render:renderColumns, value:k, controls:[], defaults:{}, height: w => w < 560 ? 168 : 240,
+    title: () => M[k].label, caption: () => M[k].say,
     tip: p => k === 'complexity' ? [['Complexity', fmtScore(p.complexity)], ['Music', fmtScore(p.musicComplexity)], ['Picture', fmtScore(p.pictureComplexity)]]
-      : k === 'sync' ? [['Sync', fmtScore(p.sync)], ['Event', fmtScore(p.syncEvent)], ['Continuous', fmtScore(p.syncCont)]]
       : [['Uniqueness', fmtScore(p.uniqueness)]] })),
 ];
 
@@ -680,6 +662,7 @@ const isDirty = () => !!(visibleSet() || state.hl || state.lbl !== 'all' || CHAR
 let views = [];
 function commit(opts = {}){ writeHash(); toolbar.sync(); views.forEach(v => v.update(opts)); }
 addEventListener('hashchange', () => { readHash(); commit(); });
+darkPage.addEventListener('change', () => { dressPage(); commit(); });
 
 /* ============ 13. CONTROLS (one implementation each, used everywhere) ============ */
 const ICON = {
@@ -758,12 +741,12 @@ function onChip(L, e){
   state.labs = !vis.size || vis.size === all.length ? null : vis;
   commit();
 }
-const QUAD_SWATCH = `<svg width="16" height="12" aria-hidden="true"><rect x=".5" y=".5" width="15" height="11" rx="2" fill="${COLOR.quad}" stroke="${COLOR.quadEdge}"/></svg>`;
+const quadSwatch = () => `<svg width="16" height="12" aria-hidden="true"><rect x=".5" y=".5" width="15" height="11" rx="2" fill="${COLOR.quad}" stroke="${COLOR.quadEdge}"/></svg>`;
 function Legend(view){
   const g = el(`<div class="legend" role="group" aria-label="Labs"></div>`);
   g.sync = () => {
     const vis = visibleSet(), c = state.c[view.def.key], refOn = view.def.ref && c.ref === 'on', qOn = view.def.cfg && view.def.cfg(c).quad === 'on';
-    const refs = (qOn ? `<span class="chip ref">${QUAD_SWATCH}Above median Balance, below median cost</span>` : '') + (refOn ? `<span class="chip ref">${ICON.dots}${esc(view.def.refName)}</span>` : '');
+    const refs = (qOn ? `<span class="chip ref">${quadSwatch()}Above median Balance, below median cost</span>` : '') + (refOn ? `<span class="chip ref">${ICON.dots}${esc(view.def.refName)}</span>` : '');
     const focusSlug = document.activeElement && g.contains(document.activeElement) ? document.activeElement.dataset.lab : null;
     g.innerHTML = (refs ? refs + '<span class="lg-break"></span>' : '') + legendLabs().map(L => `<button type="button" class="chip" data-lab="${L.slug}" aria-pressed="${!vis || vis.has(L.slug)}">${markerIcon(L)}${esc(L.name)}</button>`).join('')
       + (vis ? `<button type="button" class="chip reset" data-reset="1">Show all labs</button>` : '');
@@ -923,7 +906,6 @@ class ChartView {
   showTip(id){
     const p = pieces().find(q => q.id === id), h = this.scene.hits.find(q => q.id === id); if (!p || !h) return;
     if (!p.detailed){
-      // The home page reads a Piece's detail when its tooltip first opens.
       p.detailed = 'reading';
       void readPieceDetail(p).then(detail => { Object.assign(p, detail, { detailed: 'read' }); if (this.focusId === id) this.showTip(id); }, () => { p.detailed = null; });
     }
@@ -984,6 +966,10 @@ class ChartView {
    pieces mirror the page frame: title, legend chips (only the
    labs currently shown, plus the reference line if on), plot, caption, source. */
 function composeExport(view, fmt){
+  Object.assign(COLOR, NIGHT);
+  try { return drawExport(view, fmt); } finally { dressPage(); }
+}
+function drawExport(view, fmt){
   const F = FORMATS[fmt], S = SIZE.feed, { W, H, pad } = F, def = view.def, c = state.c[def.key];
   let s = `<rect width="${W}" height="${H}" fill="${COLOR.card}"/>`;
   // title, shrunk only if it would not fit
@@ -1071,15 +1057,12 @@ async function readPieceDetail({ id, detailUrl }){
   const raw = JSON.parse(document.getElementById('bach-data').textContent);
   revision = raw.revision;
   const unavailable = document.getElementById('chart-unavailable');
-  const root = document.getElementById('charts'), home = root.dataset.set === 'home';
-  // Every page draws at once from the values it carries.
-  detailsRead = home;
+  const root = document.getElementById('charts');
   field = prepare(raw);
   readHash();
   toolbar.mount();
-  views = CHARTS.filter(d => !!d.home === home).map(d => new ChartView(d));
-  if (home) root.replaceChildren(...views.map(v => v.sec)); // the cards take the place of the ones that held their space
-  else for (const v of views){
+  views = CHARTS.map(d => new ChartView(d));
+  for (const v of views){
     // On Analysis each chart sits under the question it answers.
     const slot = root.querySelector(`[data-chart-slot="${v.def.key}"]`);
     v.heading = slot.querySelector('.q-title');
@@ -1087,27 +1070,25 @@ async function readPieceDetail({ id, detailUrl }){
   }
   commit();
   const linked = new URLSearchParams(location.hash.slice(1)).get('chart') || new URLSearchParams(location.search).get('chart');
-  if (linked) document.getElementById('chart-' + linked)?.scrollIntoView({ block: 'start' });
-  if (!home){
-    // The charts and tooltip rows that need a Piece's detail fill in when every detail is read.
-    const read = new Set();
-    while (read.size < field.length){
-      // Fetch independently of the Worker and keep each successful read on retry.
-      const pending = field.filter(p => !read.has(p.id));
-      for (let i = 0; i < pending.length; i += 8){
-        await Promise.allSettled(pending.slice(i, i + 8).map(async p => {
-          Object.assign(p, await readPieceDetail(p), { detailed: 'read' });
-          read.add(p.id);
-        }));
-      }
-      if (read.size < field.length){
-        unavailable.hidden = false;
-        await new Promise(resolve => setTimeout(resolve, 15_000));
-      }
+  if (linked) document.getElementById('chart-' + (linked === 'col-sync' ? 'sync' : linked))?.scrollIntoView({ block: 'start' });
+  // The charts and tooltip rows that need a Piece's detail fill in when every detail is read.
+  const read = new Set();
+  while (read.size < field.length){
+    // Fetch independently of the Worker and keep each successful read on retry.
+    const pending = field.filter(p => !read.has(p.id));
+    for (let i = 0; i < pending.length; i += 8){
+      await Promise.allSettled(pending.slice(i, i + 8).map(async p => {
+        Object.assign(p, await readPieceDetail(p), { detailed: 'read' });
+        read.add(p.id);
+      }));
     }
-    unavailable.hidden = true;
-    detailsRead = true;
-    commit();
+    if (read.size < field.length){
+      unavailable.hidden = false;
+      await new Promise(resolve => setTimeout(resolve, 15_000));
+    }
   }
+  unavailable.hidden = true;
+  detailsRead = true;
+  commit();
   document.documentElement.dataset.ready = '1';
 })();

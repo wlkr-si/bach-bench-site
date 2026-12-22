@@ -28,7 +28,6 @@ on:
       - src/styles/analytics.css
       - 'src/pages/p/**/analytics.astro'
       - src/pages/analysis.astro
-      - src/pages/index.astro
       - src/layouts/Layout.astro
 
 permissions:

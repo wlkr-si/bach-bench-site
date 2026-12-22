@@ -39,7 +39,7 @@
   border-radius: 12px;
   box-shadow:
     0 0 0 1px var(--line-strong),
-    0 24px 64px rgb(0 0 0 / 60%);
+    0 24px 64px light-dark(rgb(0 0 0 / 16%), rgb(0 0 0 / 60%));
 }
 
 /* Stat tiles: a label, one big number, and where it sits in the field */
@@ -57,7 +57,7 @@
   padding: 14px 16px 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #0a0a0a;
+  background: light-dark(#ffffff, #0a0a0a);
 }
 .tile-label {
   font-size: 13px;
@@ -106,7 +106,7 @@
   height: 7px;
   border-radius: 50%;
   background: var(--brand);
-  box-shadow: 0 0 0 3px #0a0a0a;
+  box-shadow: 0 0 0 3px light-dark(#ffffff, #0a0a0a);
   transform: translate(-50%, -50%);
 }
 .tile-parts {
@@ -328,7 +328,7 @@
 }
 
 /* =============== Analysis: the field in numbers, then one question per chart =============== */
-.glance {
+.results-page > .glance {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
@@ -408,8 +408,8 @@
   padding: 5px 9px;
   border: 1px solid var(--line-2);
   border-radius: 8px;
-  background: #111;
-  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
+  background: var(--pop);
+  box-shadow: 0 16px 40px var(--lift);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
@@ -430,7 +430,7 @@
   opacity: 1;
   transform: translate(-50%, 0);
 }
-.results-page .charts[data-set='results'] {
+.results-page .charts {
   gap: 56px;
   margin-top: 40px;
 }
@@ -447,7 +447,7 @@
   margin-top: 56px;
 }
 @media (max-width: 900px) {
-  .glance {
+  .results-page > .glance {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .tile-value {
@@ -464,7 +464,7 @@
   .q-title {
     font-size: 19px;
   }
-  .results-page .charts[data-set='results'] {
+  .results-page .charts {
     gap: 40px;
   }
 }

@@ -1,26 +1,633 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import SiteHeader from '../components/SiteHeader.astro';
-import GalleryGrid from '../components/gallery/GalleryGrid.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import ClipActions from '../components/clip/ClipActions.astro';
+import Icon from '../components/Icon.astro';
+import LabMark from '../components/LabMark.astro';
+import { vaultMediaAllowsCors } from '../lib/clip-buffer';
+
+const { pieces, revision } = Astro.locals.vault;
+const [first] = pieces;
+const columns = [['complexity', 'Complexity'], ['sync', 'Sync'], ['uniqueness', 'Uniqueness']] as const;
+const orders = [['newest', 'Newest'], ...columns] as const;
+const entries = pieces.map(({ slug, title, modelName, clipUrl, posterUrl, detailUrl, scores }) => ({
+  slug, title, modelName, clipUrl, posterUrl, detailUrl,
+  complexity: scores.complexity, sync: scores.sync, uniqueness: scores.uniqueness,
+}));
 ---
 
 <Layout title="Gallery · Bach Bench">
   <SiteHeader current="gallery" />
-  <main>
-    <h1 class="sr-only">Gallery</h1>
-    <GalleryGrid />
+  <main data-gallery data-revision={revision} data-buffer={vaultMediaAllowsCors(Astro.url.origin) ? '' : undefined}>
+    {first ? <>
+      <aside class="viewer" data-viewer>
+        <button class="picture" type="button" data-picture aria-label={`Play ${first.title}`}>
+          <img src={first.posterUrl} alt="" width="1080" height="1350" fetchpriority="high" />
+        </button>
+        <div class="caption">
+          <a href={`/p/${first.slug}`} data-title>{first.title}</a>
+          <span data-model>{first.modelName}</span>
+        </div>
+        <ClipActions piece={first} size="sm" />
+      </aside>
+      <div class="pieces">
+        <div class="bar">
+          <h1>Gallery <span>{pieces.length}</span></h1>
+          <div class="orders" role="group" aria-label="Order">
+            {orders.map(([key, label], index) => (
+              <button type="button" data-order={key} aria-pressed={index === 0 ? 'true' : 'false'}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <ul role="list" data-list data-sorted="newest">
+          {pieces.map((piece) => (
+            <li data-slug={piece.slug}>
+              <a class="thumb" href={`/p/${piece.slug}`} tabindex="-1" aria-hidden="true">
+                <img src={piece.posterUrl} alt="" width="1080" height="1350" loading="lazy" decoding="async" />
+              </a>
+              <button class="play" type="button" data-play aria-label={`Play ${piece.title}`}>
+                <span class="when-off"><Icon name="play" /></span><span class="when-on"><Icon name="pause" /></span>
+              </button>
+              <div class="name">
+                <a href={`/p/${piece.slug}`}>{piece.title}</a>
+                <span><LabMark lab={piece.lab} />{piece.modelName}</span>
+              </div>
+              <canvas aria-hidden="true"></canvas>
+              {columns.map(([key, label]) => (
+                <span class="score" data-score={key}><span class="sr-only">{label} </span>{piece.scores[key] == null ? '—' : Math.round(piece.scores[key])}</span>
+              ))}
+              <div class="screen" data-screen hidden>
+                <button type="button" data-frame aria-label={`Pause ${piece.title}`}></button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <script is:inline type="application/json" data-entries set:html={JSON.stringify(entries).replace(/</g, '\\u003c')} />
+    </> : <p>No Pieces available.</p>}
   </main>
+  <SiteFooter />
 </Layout>
+
+<script>
+  import { CLIP_SECONDS, createClipPlayer } from '../lib/clip-player';
+  import { darkPage, drawRoll, noteRuns, type Run } from '../lib/note-roll';
+  import { pieceAddress } from '../lib/share';
+  import { readDetail } from '../lib/vault';
+
+  type Order = 'newest' | 'complexity' | 'sync' | 'uniqueness';
+  type Entry = {
+    slug: string; title: string; modelName: string; clipUrl: string; posterUrl: string; detailUrl: string;
+  } & Record<Exclude<Order, 'newest'>, number | null>;
+  type Row = { piece: Entry; row: HTMLElement; canvas: HTMLCanvasElement; screen: HTMLElement; frame: HTMLElement; runs?: Run[]; reading?: boolean; beam: number | null };
+
+  const root = document.querySelector<HTMLElement>('[data-gallery]')!;
+  const list = root.querySelector<HTMLElement>('[data-list]');
+
+  function startGallery(list: HTMLElement) {
+    const entries: Entry[] = JSON.parse(root.querySelector('[data-entries]')!.textContent!);
+    const viewer = root.querySelector<HTMLElement>('[data-viewer]')!;
+    const picture = viewer.querySelector<HTMLElement>('[data-picture]')!;
+    const narrow = matchMedia('(max-width: 899.9px)');
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const behavior = () => (still.matches ? 'auto' : 'smooth') as ScrollBehavior;
+    const rows = new Map<Entry, Row>();
+    const bySlug = new Map<string, Row>();
+    for (const row of list.querySelectorAll<HTMLElement>('li')) {
+      const piece = entries.find(({ slug }) => slug === row.dataset.slug)!;
+      const record: Row = {
+        piece, row, beam: null,
+        canvas: row.querySelector('canvas')!,
+        screen: row.querySelector<HTMLElement>('[data-screen]')!,
+        frame: row.querySelector<HTMLElement>('[data-frame]')!,
+      };
+      rows.set(piece, record);
+      bySlug.set(piece.slug, record);
+    }
+
+    const paint = ({ canvas, runs, beam }: Row) => {
+      if (runs) drawRoll(canvas, runs, beam);
+    };
+    async function readNotes(record: Row) {
+      if (record.runs || record.reading) return;
+      record.reading = true;
+      try {
+        const { timeline } = await readDetail(record.piece, root.dataset.revision!);
+        record.runs = noteRuns(timeline.notes);
+        paint(record);
+        record.canvas.dataset.ready = '';
+      } catch {
+        record.runs = undefined;
+      } finally {
+        record.reading = false;
+      }
+    }
+    const nearby = new IntersectionObserver((changes) => {
+      for (const { isIntersecting, target } of changes) {
+        if (isIntersecting) void readNotes(bySlug.get((target as HTMLElement).dataset.slug!)!);
+      }
+    }, { rootMargin: '400px 0px' });
+
+    let shown = entries[0];
+    function show(piece: Entry) {
+      if (shown === piece) return;
+      shown = piece;
+      viewer.querySelector('img')!.src = piece.posterUrl;
+      const title = viewer.querySelector<HTMLAnchorElement>('[data-title]')!;
+      title.textContent = piece.title;
+      title.href = `/p/${piece.slug}`;
+      viewer.querySelector('[data-model]')!.textContent = piece.modelName;
+      const save = viewer.querySelector<HTMLAnchorElement>('[data-save-clip]')!;
+      save.href = piece.clipUrl;
+      save.download = `bach-bench-${piece.slug}.mp4`;
+      save.setAttribute('aria-label', `Download ${piece.title}`);
+      const copy = viewer.querySelector<HTMLElement>('[data-copy-address]')!;
+      copy.dataset.copyAddress = pieceAddress(piece.slug);
+      copy.setAttribute('aria-label', `Copy link to ${piece.title}`);
+      const stats = viewer.querySelector<HTMLAnchorElement>('[data-stats]')!;
+      stats.href = `/p/${piece.slug}/analytics`;
+      stats.setAttribute('aria-label', `Stats for ${piece.title}`);
+    }
+
+    let playing: Row | undefined;
+    let request = 0;
+    function follow() {
+      request = 0;
+      if (!playing) return;
+      playing.beam = Math.min(1, player.video.currentTime / CLIP_SECONDS);
+      paint(playing);
+      if (player.status === 'playing') request = requestAnimationFrame(follow);
+    }
+
+    const away = new IntersectionObserver((changes) => {
+      const change = changes.at(-1)!;
+      if (playing?.screen !== change.target) return;
+      playing.frame.toggleAttribute('data-docked', change.intersectionRatio < 0.4 && player.status !== 'paused');
+    }, { threshold: [0, 0.4, 1] });
+
+    function openScreen(record: Row) {
+      const before = record.row.getBoundingClientRect().top;
+      if (playing && playing !== record) closeScreen(playing);
+      if (narrow.matches) {
+        record.screen.hidden = false;
+        record.frame.append(player.video);
+        window.scrollBy(0, record.row.getBoundingClientRect().top - before);
+        record.row.scrollIntoView({ block: 'start', behavior: behavior() });
+        away.observe(record.screen);
+      } else picture.append(player.video);
+    }
+    function closeScreen(record: Row) {
+      away.unobserve(record.screen);
+      record.frame.removeAttribute('data-docked');
+      record.screen.hidden = true;
+      record.beam = null;
+      delete record.row.dataset.status;
+      paint(record);
+      label(record, false);
+    }
+    function label({ row, frame, piece }: Row, on: boolean) {
+      const text = `${on ? 'Pause' : 'Play'} ${piece.title}`;
+      row.querySelector('[data-play]')!.setAttribute('aria-label', text);
+      frame.setAttribute('aria-label', frame.hasAttribute('data-docked') ? `Back to ${piece.title}` : text);
+    }
+
+    const player = createClipPlayer<Entry>(() => {
+      const { piece, status } = player;
+      const next = piece ? rows.get(piece) : undefined;
+      if (next !== playing) {
+        if (next) {
+          show(next.piece);
+          openScreen(next);
+          void readNotes(next);
+        } else {
+          if (playing) closeScreen(playing);
+          player.video.remove();
+        }
+        playing = next;
+      }
+      const on = status === 'playing' || status === 'loading';
+      if (playing) {
+        playing.row.dataset.status = status;
+        if (status === 'paused') playing.frame.removeAttribute('data-docked');
+        label(playing, on);
+      }
+      picture.setAttribute('aria-label', `${on ? 'Pause' : 'Play'} ${shown.title}`);
+      request ||= requestAnimationFrame(follow);
+    }, root.hasAttribute('data-buffer'));
+
+    root.addEventListener('click', (event) => {
+      const target = event.target as Element;
+      const order = target.closest<HTMLElement>('[data-order]')?.dataset.order as Order | undefined;
+      if (order) {
+        sort(order);
+        return;
+      }
+      if (target.closest('[data-picture]')) {
+        player.toggle(shown);
+        return;
+      }
+      const slug = target.closest<HTMLElement>('li[data-slug]')?.dataset.slug;
+      const record = slug ? bySlug.get(slug) : undefined;
+      if (!record) return;
+      if (target.closest('[data-play]')) player.toggle(record.piece);
+      else if (target.closest('[data-frame]')) {
+        if (record.frame.hasAttribute('data-docked')) record.row.scrollIntoView({ block: 'start', behavior: behavior() });
+        else player.toggle(record.piece);
+      } else if (target === record.canvas) {
+        const box = record.canvas.getBoundingClientRect();
+        const place = (event.clientX - box.left) / box.width;
+        player.play(record.piece, Math.min(CLIP_SECONDS - 0.2, Math.max(0, place * CLIP_SECONDS)));
+      }
+    });
+
+    function sort(order: Order) {
+      const sorted = order === 'newest' ? entries : [...entries].sort((a, b) => (b[order] ?? -1) - (a[order] ?? -1));
+      list.dataset.sorted = order;
+      list.append(...sorted.map((piece) => rows.get(piece)!.row));
+      root.querySelectorAll<HTMLElement>('[data-order]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.order === order));
+      });
+      if (!player.piece) show(sorted[0]);
+    }
+
+    let lit: Row | undefined;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    function dim() {
+      if (lit && lit !== playing) {
+        lit.beam = null;
+        paint(lit);
+      }
+      lit = undefined;
+    }
+    list.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      const slug = (event.target as Element).closest<HTMLElement>('li[data-slug]')?.dataset.slug;
+      const record = slug ? bySlug.get(slug) : undefined;
+      if (record !== lit) dim();
+      lit = record;
+      if (!record) return;
+      if (!player.piece && shown !== record.piece) {
+        clearTimeout(wait);
+        wait = setTimeout(() => {
+          if (!player.piece) show(record.piece);
+        }, 60);
+      }
+      if (record === playing || still.matches) return;
+      const box = record.canvas.getBoundingClientRect();
+      const place = (event.clientX - box.left) / box.width;
+      record.beam = place >= 0 && place <= 1 ? place : null;
+      paint(record);
+    });
+    list.addEventListener('pointerleave', () => {
+      clearTimeout(wait);
+      dim();
+    });
+
+    const repaint = () => rows.forEach(paint);
+    darkPage.addEventListener('change', repaint);
+    narrow.addEventListener('change', () => player.stop());
+    let width = list.clientWidth;
+    new ResizeObserver(() => {
+      if (list.clientWidth === width) return;
+      width = list.clientWidth;
+      repaint();
+    }).observe(list);
+    for (const { row } of rows.values()) nearby.observe(row);
+  }
+  if (list) startGallery(list);
+</script>
 
 <style>
   main {
-    max-width: 1600px;
+    max-width: 1440px;
     margin: 0 auto;
-    padding: 8px var(--gutter) 80px;
+    padding: 0 var(--gutter);
   }
-  @media (min-width: 1024px) {
+  .viewer {
+    display: none;
+  }
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .bar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 calc(var(--gutter) * -1);
+    padding: 4px var(--gutter);
+    background: var(--paper);
+  }
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  h1 span {
+    display: none;
+    margin-left: 2px;
+    font-weight: 400;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .orders {
+    display: flex;
+    margin-right: -8px;
+  }
+  .orders button {
+    height: 44px;
+    padding: 0 8px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    transition: color 120ms ease;
+  }
+  .orders [aria-pressed='true'] {
+    color: var(--ink);
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-anchor: none;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto 44px;
+    align-items: center;
+    gap: 0 12px;
+    padding: 12px 0 20px;
+    scroll-margin-top: 52px;
+  }
+  .thumb {
+    grid-area: 1 / 1;
+    background: #000;
+  }
+  .thumb img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .name {
+    grid-area: 1 / 2;
+    min-width: 0;
+  }
+  .name a,
+  .name span {
+    display: block;
+    overflow: hidden;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .name a {
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  .name span {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .name :global(.lab-mark) {
+    display: inline-block;
+    margin-right: 6px;
+    vertical-align: -1px;
+  }
+  .play {
+    grid-area: 1 / 4;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: -14px;
+    border-radius: var(--radius);
+    color: var(--ink);
+    transition: transform 120ms var(--ease-out);
+  }
+  .play:active {
+    transform: scale(0.94);
+  }
+  .when-on,
+  [data-status='playing'] .when-off,
+  [data-status='loading'] .when-off {
+    display: none;
+  }
+  [data-status='playing'] .when-on,
+  [data-status='loading'] .when-on {
+    display: block;
+  }
+  [data-status='loading'] .when-on {
+    animation: waiting 900ms ease-in-out infinite alternate;
+  }
+  @keyframes waiting {
+    to {
+      opacity: 0.25;
+    }
+  }
+  .score {
+    display: none;
+    grid-row: 1;
+    text-align: right;
+    font-weight: 500;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  [data-sorted='complexity'] [data-score='complexity'],
+  [data-sorted='sync'] [data-score='sync'],
+  [data-sorted='uniqueness'] [data-score='uniqueness'] {
+    display: block;
+    color: var(--ink);
+  }
+  canvas {
+    grid-area: 2 / 1 / auto / -1;
+    width: 100%;
+    height: 56px;
+    margin-top: 10px;
+    opacity: 0;
+    cursor: pointer;
+    transition: opacity 200ms ease;
+  }
+  canvas[data-ready] {
+    opacity: 1;
+  }
+  .screen {
+    grid-area: 3 / 1 / auto / -1;
+    aspect-ratio: 4 / 5;
+    margin-top: 14px;
+  }
+  .screen[hidden] {
+    display: none;
+  }
+  [data-frame] {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: #000;
+  }
+  [data-frame] :global(video),
+  .picture :global(video) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+  }
+  [data-docked] {
+    position: fixed;
+    right: calc(12px + env(safe-area-inset-right));
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 4;
+    width: 136px;
+    height: 170px;
+    overflow: hidden;
+    border-radius: var(--radius);
+    box-shadow: 0 8px 32px rgb(0 0 0 / 28%);
+    animation: dock 200ms var(--ease-out);
+  }
+  @keyframes dock {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .orders button:hover {
+      color: var(--ink);
+    }
+    .name a:hover,
+    .caption a:hover {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+  }
+  @media (min-width: 900px) {
     main {
-      padding-top: 16px;
+      display: grid;
+      grid-template-columns: min(30vw, 440px, calc((100svh - 160px) * 0.8)) minmax(0, 1fr);
+      align-items: start;
+      gap: clamp(32px, 4vw, 64px);
+      padding-top: 8px;
+    }
+    .viewer {
+      position: sticky;
+      top: 20px;
+      display: block;
+    }
+    .picture {
+      position: relative;
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      background: #000;
+    }
+    .picture img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .picture :global(video) {
+      position: absolute;
+      inset: 0;
+    }
+    .caption {
+      margin: 14px 0 6px;
+    }
+    .caption a,
+    .caption span {
+      display: block;
+    }
+    .caption a {
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+      overflow-wrap: anywhere;
+    }
+    .caption span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .bar,
+    li {
+      display: grid;
+      grid-template-columns: 24px clamp(170px, 17vw, 240px) minmax(0, 1fr) repeat(3, 72px);
+      gap: 0 16px;
+    }
+    .bar {
+      margin: 0;
+      padding: 8px 0;
+    }
+    h1 {
+      grid-column: 1 / 3;
+    }
+    h1 span {
+      display: inline;
+    }
+    .orders {
+      display: contents;
+    }
+    .orders button {
+      height: 32px;
+      padding: 0;
+      text-align: right;
+    }
+    .orders button:first-child {
+      justify-self: start;
+    }
+    li {
+      height: 60px;
+      padding: 0;
+    }
+    .thumb {
+      display: none;
+    }
+    .play {
+      grid-area: 1 / 1;
+      width: 40px;
+      height: 40px;
+      margin: 0 0 0 -8px;
+      color: var(--muted);
+    }
+    li:hover .play,
+    li[data-status] .play {
+      color: var(--ink);
+    }
+    canvas {
+      grid-area: 1 / 3;
+      height: 44px;
+      margin: 0;
+    }
+    .score {
+      display: block;
+    }
+  }
+  @media (max-width: 374px) {
+    h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .orders {
+      margin-left: -8px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    canvas {
+      transition: none;
+    }
+    [data-docked],
+    [data-status='loading'] .when-on {
+      animation: none;
     }
   }
 </style>

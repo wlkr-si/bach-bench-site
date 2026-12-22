@@ -1,0 +1,391 @@
+---
+import { vaultMediaAllowsCors } from '../../lib/clip-buffer';
+import Button from '../Button.astro';
+import Icon from '../Icon.astro';
+
+const { pieces, revision } = Astro.locals.vault;
+const playlist = pieces.map(({ slug, title, modelName, clipUrl, posterUrl, detailUrl }) => ({
+  slug, title, modelName, clipUrl, posterUrl, detailUrl,
+}));
+---
+
+<section
+  class="instrument"
+  aria-labelledby="mission"
+  data-instrument
+  data-revision={revision}
+  data-buffer={vaultMediaAllowsCors(Astro.url.origin) ? '' : undefined}
+>
+  <div class="glass">
+    <canvas role="img" aria-label="Eight bars of cut glass"></canvas>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="/home/bars-night.webp" />
+      <img src="/home/bars-day.webp" alt="Eight bars of cut glass" width="2480" height="864" loading="lazy" />
+    </picture>
+    <noscript>
+      <style is:inline>.glass canvas { display: none; } .glass picture { display: block !important; }</style>
+    </noscript>
+  </div>
+  <div class="swap">
+    <div class="intro" data-intro>
+      <h1 id="mission">Can AI compose?</h1>
+      <p>
+        Every model gets the same open instruction: <strong>compose 15&nbsp;seconds of original music, with a visual that moves to it.</strong> Each Piece is published as made, measured the same way, and judged by people.
+      </p>
+      <div class="actions">
+        {pieces.length > 0 && <Button variant="solid" icon="play" href="/listen" class="listen">Listen</Button>}
+        <Button href="/method">Method</Button>
+      </div>
+    </div>
+    <div class="now" data-now inert>
+      <a class="film" data-open aria-label="Open this Piece"></a>
+      <div class="who">
+        <p class="title" data-title></p>
+        <p class="model" data-model></p>
+        <div class="line"><i data-line></i></div>
+        <div class="keys">
+          <button type="button" data-toggle aria-label="Pause"><span class="when-off"><Icon name="play" /></span><span class="when-on"><Icon name="pause" /></span></button>
+          <button type="button" data-next aria-label="Next Piece"><Icon name="next-small" /></button>
+          <button type="button" data-stop aria-label="Close player"><Icon name="close" /></button>
+          <span class="time" data-time>0:00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script is:inline type="application/json" data-playlist set:html={JSON.stringify(playlist).replace(/</g, '\\u003c')} />
+</section>
+
+<script>
+  import { CLIP_SECONDS, createClipPlayer } from '../../lib/clip-player';
+  import { barLevels, canDrawGlass, createGlassBars, restingBars } from '../../lib/glass-bars';
+  import { readDetail } from '../../lib/vault';
+
+  type Entry = { slug: string; title: string; modelName: string; clipUrl: string; posterUrl: string; detailUrl: string };
+
+  const root = document.querySelector<HTMLElement>('[data-instrument]')!;
+  const find = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
+  const playlist: Entry[] = JSON.parse(root.querySelector('[data-playlist]')!.textContent!);
+  const canvas = root.querySelector('canvas')!;
+  const now = find('now');
+  const intro = find('intro');
+  const toggle = find<HTMLButtonElement>('toggle');
+  const line = find('line');
+  const time = find('time');
+  const film = find<HTMLAnchorElement>('open');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const restingSun = [0.55, -0.62];
+  const born = performance.now();
+
+  const glass = canDrawGlass() ? createGlassBars(canvas) : undefined;
+  if (!glass) root.dataset.flat = '';
+  const heights = Float32Array.from(restingBars, (height) => (still.matches ? height : 0.02));
+  let levels: ReturnType<typeof barLevels> | undefined;
+  let sun = [...restingSun];
+  let aim = restingSun;
+  let request = 0;
+  let inView = true;
+
+  function frame(stamp: number) {
+    const playing = player.status === 'playing';
+    let moving = playing;
+    if (glass && inView) {
+      const goal = levels && playing && !still.matches ? levels(player.video.currentTime) : restingBars;
+      const age = (stamp - born) / 1000;
+      heights.forEach((height, bar) => {
+        const waiting = !player.piece && age < bar * 0.045;
+        const gap = (waiting ? 0.02 : goal[bar]) - height;
+        const settled = !waiting && Math.abs(gap) < 0.002;
+        const speed = playing ? (gap > 0 ? 0.4 : 0.09) : 0.13;
+        heights[bar] = settled || still.matches ? goal[bar] : height + gap * speed;
+        if (!settled && !still.matches) moving = true;
+      });
+      sun = sun.map((value, axis) => value + (aim[axis] - value) * 0.1);
+      if (Math.abs(aim[0] - sun[0]) + Math.abs(aim[1] - sun[1]) > 0.004) moving = true;
+      glass.draw(heights, sun, moving);
+    }
+    const seconds = Math.min(player.video.currentTime, CLIP_SECONDS);
+    line.style.transform = `scaleX(${seconds / CLIP_SECONDS})`;
+    time.textContent = `0:${String(Math.floor(seconds)).padStart(2, '0')}`;
+    request = moving ? requestAnimationFrame(frame) : 0;
+  }
+  const wake = () => {
+    request ||= requestAnimationFrame(frame);
+  };
+
+  async function readLevels(piece: Entry) {
+    levels = undefined;
+    try {
+      const { timeline } = await readDetail(piece, root.dataset.revision!);
+      if (player.piece === piece) levels = barLevels(timeline);
+    } catch {
+      levels = undefined;
+    }
+  }
+
+  let shown: Entry | null = null;
+  const player = createClipPlayer<Entry>(() => {
+    const { piece, status } = player;
+    const open = Boolean(piece);
+    if (open !== !now.inert) {
+      const inside = root.contains(document.activeElement);
+      root.toggleAttribute('data-open-player', open);
+      now.inert = !open;
+      intro.inert = open;
+      if (inside) (open ? toggle : intro.querySelector<HTMLElement>('.listen'))?.focus({ preventScroll: true });
+    }
+    now.dataset.status = status;
+    toggle.setAttribute('aria-label', status === 'playing' || status === 'loading' ? 'Pause' : 'Play');
+    if (piece !== shown) {
+      shown = piece;
+      if (piece) {
+        find('title').textContent = piece.title;
+        find('model').textContent = piece.modelName;
+        film.href = `/p/${piece.slug}`;
+        void readLevels(piece);
+      }
+      document.querySelectorAll<HTMLElement>('[data-play-piece]').forEach((button) => {
+        button.toggleAttribute('data-on', button.dataset.playPiece === piece?.slug);
+      });
+    }
+    wake();
+  }, root.hasAttribute('data-buffer'));
+  film.append(player.video);
+
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const row = event.target.closest<HTMLElement>('[data-play-piece]');
+    if (row) {
+      const piece = playlist.find(({ slug }) => slug === row.dataset.playPiece);
+      if (!piece) return;
+      player.toggle(piece);
+      root.scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' });
+      return;
+    }
+    if (!root.contains(event.target)) return;
+    if (event.target.closest('.listen') && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      event.preventDefault();
+      player.play(playlist[0]);
+      if (canvas.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    } else if (event.target.closest('[data-toggle]') && player.piece) player.toggle(player.piece);
+    else if (event.target.closest('[data-next]') && player.piece) {
+      player.play(playlist[(playlist.indexOf(player.piece) + 1) % playlist.length]);
+    } else if (event.target.closest('[data-stop]')) player.stop();
+  });
+
+  if (glass) {
+    canvas.addEventListener('pointermove', ({ clientX, clientY, pointerType }) => {
+      if (pointerType !== 'mouse' || still.matches) return;
+      const box = canvas.getBoundingClientRect();
+      aim = [0.95 - ((clientX - box.left) / box.width) * 1.5, -1 + ((clientY - box.top) / box.height) * 0.9];
+      wake();
+    });
+    canvas.addEventListener('pointerleave', () => {
+      aim = restingSun;
+      wake();
+    });
+    glass.refresh(wake);
+    new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      if (inView) wake();
+    }).observe(canvas);
+  }
+  wake();
+</script>
+
+<style>
+  .instrument {
+    display: grid;
+    justify-items: center;
+    scroll-margin-top: 0;
+  }
+  .glass {
+    width: min(1240px, 100%);
+    height: clamp(280px, 48svh, 500px);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: pan-y;
+  }
+  picture {
+    display: none;
+    height: 100%;
+  }
+  .glass img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  [data-flat] canvas {
+    display: none;
+  }
+  [data-flat] picture {
+    display: block;
+  }
+  .swap {
+    display: grid;
+    justify-items: center;
+    width: 100%;
+  }
+  .swap > * {
+    grid-area: 1 / 1;
+    transition:
+      opacity 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
+  }
+  .instrument[data-open-player] .intro,
+  .instrument:not([data-open-player]) .now {
+    opacity: 0;
+    transform: translateY(6px);
+    pointer-events: none;
+  }
+  .intro {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+  }
+  h1 {
+    font-size: clamp(44px, 5.4vw, 80px);
+    font-weight: 600;
+    line-height: 0.98;
+    letter-spacing: -0.055em;
+    text-wrap: balance;
+  }
+  .intro p {
+    max-width: 56ch;
+    margin: 20px 0 24px;
+    font-size: 16px;
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  strong {
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .now {
+    display: flex;
+    align-items: flex-end;
+    align-self: start;
+    gap: 20px;
+    width: min(520px, 100%);
+  }
+  .film {
+    flex: none;
+    width: 152px;
+    aspect-ratio: 4 / 5;
+    background: #000;
+  }
+  .film :global(video) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .who {
+    flex: 1;
+    min-width: 0;
+  }
+  .title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.14;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .model {
+    margin-top: 4px;
+    color: var(--muted);
+  }
+  .line {
+    height: 2px;
+    margin: 16px 0 6px;
+    overflow: hidden;
+    background: var(--line);
+  }
+  .line i {
+    display: block;
+    height: 100%;
+    background: var(--ink);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .keys {
+    display: flex;
+    align-items: center;
+    margin-left: -14px;
+  }
+  .keys button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      transform 120ms var(--ease-out);
+  }
+  .keys button:active {
+    transform: scale(0.94);
+  }
+  .time {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .when-on,
+  [data-status='playing'] .when-off,
+  [data-status='loading'] .when-off {
+    display: none;
+  }
+  [data-status='playing'] .when-on,
+  [data-status='loading'] .when-on {
+    display: block;
+  }
+  [data-status='loading'] .when-on {
+    animation: waiting 900ms ease-in-out infinite alternate;
+  }
+  @keyframes waiting {
+    to {
+      opacity: 0.25;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .keys button:hover {
+      background: var(--soft);
+    }
+  }
+  @media (max-width: 480px) {
+    .film {
+      width: 128px;
+    }
+    .title {
+      font-size: 20px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .swap > * {
+      transform: none !important;
+      transition: none;
+    }
+    [data-status='loading'] .when-on {
+      animation: none;
+    }
+  }
+</style>

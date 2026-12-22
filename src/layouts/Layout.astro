@@ -2,11 +2,10 @@
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import '../styles/global.css';
-// The text face is fetched with the page, so headlines never reflow when it arrives.
 import textFace from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
 import { publicAddress } from '../lib/share';
 
-const { stagePoster, title = 'Bach Bench', shareChart, poster = Astro.locals.vault?.pieces[0]?.posterUrl } = Astro.props;
+const { stagePoster, dark = false, title = 'Bach Bench', shareChart, poster = Astro.locals.vault?.pieces[0]?.posterUrl } = Astro.props;
 const address = publicAddress(Astro.url.pathname);
 const shareAddress = new URL(address);
 if (shareChart) shareAddress.searchParams.set('chart', shareChart);
@@ -14,17 +13,18 @@ const image = poster && publicAddress(poster);
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-dark={dark ? '' : undefined}>
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content={dark ? 'dark' : 'light dark'} />
     <link rel="preload" as="font" type="font/woff2" href={textFace} crossorigin />
     {stagePoster && <link rel="preconnect" href={new URL(stagePoster).origin} crossorigin="anonymous" />}
-    <meta name="theme-color" content="#010101" />
+    {!dark && <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />}
+    <meta name="theme-color" media={dark ? undefined : '(prefers-color-scheme: dark)'} content="#010101" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

@@ -12,7 +12,7 @@ const designs = [
   'src/lib/vault.ts', 'src/lib/scores.ts', 'src/lib/model-name.mjs',
   'src/components/ResultsCharts.astro', 'src/styles/chart-fonts.css', 'src/styles/charts.css',
   'src/styles/global.css', 'src/styles/analytics.css', 'src/pages/p/[slug]/analytics.astro',
-  'astro.config.mjs', 'src/pages/analysis.astro', 'src/pages/index.astro', 'src/layouts/Layout.astro',
+  'astro.config.mjs', 'src/pages/analysis.astro', 'src/layouts/Layout.astro',
 ];
 function drawingFingerprint(revision) {
   const files = execFileSync('git', ['ls-tree', '-r', revision, '--', ...designs]);
@@ -115,7 +115,7 @@ async function render(targets) {
             await page.close();
           }
         }
-        for (const route of pieces.length ? ['/', '/analysis'] : []) {
+        for (const route of pieces.length ? ['/analysis'] : []) {
           await visit(route, async page => {
             const data = JSON.parse(await page.locator('#bach-data').textContent());
             if (data.revision !== revision) throw new Error('Index changed during chart generation');
