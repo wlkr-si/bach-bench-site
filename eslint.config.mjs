@@ -3,7 +3,7 @@ import parser from '@typescript-eslint/parser';
 
 export default [
   {
-    ignores: ['**/*.d.ts'],
+    ignores: ['**/*.d.ts', 'src/components/wlkr/**'],
     files: ['src/**/*.{mjs,ts}', 'scripts/*.mjs'],
     languageOptions: {
       parser,

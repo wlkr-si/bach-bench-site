@@ -1,5 +1,7 @@
-import { light } from './light.mjs';
+import { createLight, type GlassLight, type GlassShape, type GlassSun } from '../components/wlkr/cut-glass-light';
 import type { Timeline } from './vault';
+
+export const restingSun: GlassSun = [0.55, -0.62];
 
 export const restingBars = [26, 58, 88, 64, 96, 46, 74, 34].map((height) => height / 96);
 const count = restingBars.length;
@@ -32,85 +34,98 @@ export function barLevels({ notes, env }: Pick<Timeline, 'notes' | 'env'>) {
   };
 }
 
-export function canDrawGlass() {
-  const context = document.createElement('canvas').getContext('webgl2');
-  return Boolean(context?.getExtension('EXT_color_buffer_float'));
+const sharpest = 2;
+const mostPixels = 3.6e6;
+const turns = 5;
+
+function sliver(centre: number, middle: number, half: number, radius: number) {
+  const reach = 2 / turns / 3;
+  const place = (side: number, turn: number) => {
+    const along = side * ((turn / turns) * 2 - 1);
+    const lean = -2.3 * Math.abs(along) ** 1.3 * Math.sign(along);
+    return { x: centre + side * radius * (1 - Math.abs(along) ** 2.3), y: middle + half * along, across: radius * lean * reach, down: side * half * reach };
+  };
+  const at = (x: number, y: number) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+  let path = '';
+  for (const side of [1, -1]) {
+    let from = place(side, 0);
+    if (!path) path = `M${at(from.x, from.y)}`;
+    for (let turn = 1; turn <= turns; turn++) {
+      const to = place(side, turn);
+      path += `C${at(from.x + from.across, from.y + from.down)} ${at(to.x - to.across, to.y - to.down)} ${at(to.x, to.y)}`;
+      from = to;
+    }
+  }
+  return `${path}Z`;
 }
 
-export function createGlassBars(canvas: HTMLCanvasElement) {
-  const darkPage = matchMedia('(prefers-color-scheme: dark)');
-  let scene: ReturnType<typeof build> | undefined;
+export function barShape(width: number, height: number, heights: ArrayLike<number>): GlassShape {
+  const step = Math.min(width * 0.112, 98);
+  const radius = step * 0.29;
+  const paths = Array.from({ length: count }, (_, bar) => {
+    const centre = width / 2 + (bar - (count - 1) / 2) * step - step * 0.08;
+    return sliver(centre, height * 0.47, Math.max(radius * 1.5, height * 0.43 * heights[bar]), radius);
+  });
+  return { width, height, paths };
+}
 
-  function build() {
+export function createGlassBars(canvas: HTMLCanvasElement, { ready, failed }: { ready: () => void; failed: () => void }) {
+  const darkPage = matchMedia('(prefers-color-scheme: dark)');
+  const vivid = matchMedia('(color-gamut: p3)');
+  const cut = new Float32Array(count);
+  let light: GlassLight | null = null;
+  let size = '';
+  let rough = false;
+
+  function shape(heights: ArrayLike<number>, moving: boolean) {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    const scale = Math.min(2, devicePixelRatio || 1);
-    const w = Math.round(width * scale);
-    const h = Math.round(height * scale);
-    const step = Math.min(width * 0.112, 98);
-    return {
-      width, scale, w, h, step,
-      radius: step * 0.29,
-      field: new Float32Array(w * h),
-      wall: light.page(w, h, null, darkPage.matches ? '#010101' : '#ffffff'),
-    };
+    const density = Math.min(sharpest, devicePixelRatio || 1, Math.sqrt(mostPixels / (width * height)));
+    const now = `${width} ${height} ${density}`;
+    if (now === size && !(rough && !moving) && cut.every((value, bar) => value === heights[bar])) return;
+    size = now;
+    rough = moving;
+    cut.set(heights);
+    light?.shape(
+      barShape(width, height, heights),
+      { width: Math.round(width * density), height: Math.round(height * density), scale: density, left: 0, top: 0, fade: [width * 0.12, height * 0.12, width * 0.12, height * 0.12].map((side) => side * density) as [number, number, number, number] },
+      moving,
+    );
   }
 
-  function draw(heights: ArrayLike<number>, sun: number[], moving: boolean) {
-    if (!canvas.clientWidth) return;
-    scene ??= build();
-    const { width, scale, w, h, step, radius, field, wall } = scene;
-    const r = radius * scale;
-    const bevel = r * 1.24;
-    const middle = h * 0.47;
-    field.fill(0);
-    for (let bar = 0; bar < count; bar++) {
-      const centre = (width / 2 + (bar - (count - 1) / 2) * step - step * 0.08) * scale;
-      const half = Math.max(r * 1.5, h * 0.43 * heights[bar]);
-      const bottom = Math.min(h - 2, Math.ceil(middle + half));
-      for (let y = Math.max(1, Math.floor(middle - half)); y <= bottom; y++) {
-        const along = Math.abs((y - middle) / half);
-        const wide = r * (1 - along ** 2.3);
-        const lean = 1 / Math.hypot(1, (2.3 * r * along ** 1.3) / half);
-        const row = (h - 1 - y) * w;
-        const right = Math.min(w - 2, Math.floor(centre + wide));
-        for (let x = Math.max(1, Math.ceil(centre - wide)); x <= right; x++) {
-          const edge = Math.min(1, ((wide - Math.abs(x - centre)) * lean) / bevel);
-          field[row + x] = bevel * Math.sqrt(1 - (1 - edge) * (1 - edge));
-        }
-      }
-    }
-    const night = darkPage.matches;
-    light(canvas, {
-      scale, sun, night, wall,
-      height: field,
-      back: 0,
-      gap: radius * 0.72,
-      fan: 0.38,
-      disp: 0.12,
-      soft: 0.8,
-      glow: 0.8,
-      density: moving ? 1.5 : 0.8,
-      strength: night ? 0.6 : 0.85,
-      stain: night ? [0.002, 0.001, 0.0005] : [0.25 / radius, 0.1 / radius, 0.085 / radius],
-    });
+  function draw(heights: ArrayLike<number>, sun: GlassSun, moving: boolean) {
+    if (!light || !canvas.clientWidth) return false;
+    shape(heights, moving);
+    if (!moving) return light.settle(sun, darkPage.matches);
+    light.move(sun, darkPage.matches);
+    return true;
+  }
+
+  async function start() {
+    light = null;
+    size = '';
+    const made = await createLight(canvas, { space: vivid.matches ? 'display-p3' : 'srgb' });
+    if (!made) return failed();
+    light = made;
+    shape(restingBars, true);
+    await made.tune(restingSun);
+    ready();
   }
 
   function refresh(redraw: () => void) {
-    const renew = () => {
-      scene = undefined;
+    darkPage.addEventListener('change', () => {
+      light?.rest();
       redraw();
-    };
-    darkPage.addEventListener('change', renew);
-    let width = canvas.clientWidth;
-    let height = canvas.clientHeight;
-    new ResizeObserver(() => {
-      if (canvas.clientWidth === width && canvas.clientHeight === height) return;
-      width = canvas.clientWidth;
-      height = canvas.clientHeight;
-      renew();
-    }).observe(canvas);
+    });
+    new ResizeObserver(redraw).observe(canvas);
   }
 
-  return { draw, refresh };
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    light = null;
+    failed();
+  });
+  canvas.addEventListener('webglcontextrestored', () => void start());
+  void start();
+  return { draw, refresh, get ready() { return Boolean(light); } };
 }
