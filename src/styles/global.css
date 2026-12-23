@@ -51,10 +51,11 @@ body {
   font-feature-settings: 'ss01' off;
   -webkit-tap-highlight-color: transparent;
 }
+.first-screen {
+  min-height: 100svh;
+}
 wlkr-footer {
   --wlkr-content-secondary: var(--muted);
-  position: sticky;
-  top: 100dvh;
 }
 ::selection {
   background: var(--brand);
