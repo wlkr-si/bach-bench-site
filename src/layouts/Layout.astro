@@ -41,5 +41,5 @@ const image = poster && publicAddress(poster);
     {image && <meta property="og:image" content={image} />}
     {image && <meta name="twitter:image" content={image} />}
   </head>
-  <body><slot /><SiteFooter /></body>
+  <body><div class="first-screen"><slot /></div><SiteFooter /></body>
 </html>
