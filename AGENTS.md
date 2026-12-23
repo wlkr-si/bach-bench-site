@@ -31,6 +31,11 @@ Correct a wrong lab name from the Vault in `src/lib/lab-identity.mjs` only. A
 lab keeps its shape and colour there forever. Add a new lab at the end of the
 list with a shape no other lab uses. Labs without a place share the grey dash,
 and an unknown lab reads Unreported.
+Sync, Complexity and Uniqueness on Analysis are the wlkr/ui Bar Chart and Chart
+Legend. The files in `src/components/wlkr/` are copies: replace them from
+https://ui.wlkr.si/r/bar-chart.json and never edit them. `src/lib/shared-bars.tsx`
+connects them to the page, on Preact in place of React. Their exported images
+are still drawn by `renderColumns` in `src/lib/charts.mjs`.
 Keep PNG, SVG and copy-link actions under the WLKR.SI mark. Use Analysis as
 the page name. Fix layout before adding explanatory copy.
 

@@ -101,12 +101,6 @@ function wrap(str, size, maxW, weight = 400, italic = false){
   for (const w of str.split(' ')){ const t = cur ? cur + ' ' + w : w; if (cur && tw(t, size, weight, false, italic) > maxW){ out.push(cur); cur = w; } else cur = t; }
   if (cur) out.push(cur); return out;
 }
-function breakLine(line, size, maxW, weight){
-  if (tw(line, size, weight) <= maxW) return [line];
-  const out = []; let cur = '';
-  for (const ch of line){ if (cur && tw(cur + ch, size, weight) > maxW){ out.push(cur); cur = ch; } else cur += ch; }
-  out.push(cur); return out;
-}
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const f1 = n => Math.round(n * 10) / 10;
 function T(x, y, str, { size, weight = 500, fill = COLOR.text, mono = false, italic = false, anchor = 'start', halo = 0, ls = 0, attrs = '' }){
@@ -301,8 +295,8 @@ const markerIcon = (L, px = 13) => `<svg width="${px}" height="${px}" viewBox="-
 
 /* ============ 10. CHART RENDERERS ============
    Every renderer takes ctx = { S, w, h?, pieces, def, cfg, hl, density } and
-   returns a scene { axes, lines, marks[{key,id,fam,X,Y,html,row?}], labels,
-   hits[{id,x,y,w?,h?,px?,py?}], h }. The page mounts a scene into layers and
+   returns a scene { axes, lines, marks[{key,id,fam,X,Y,html}], labels,
+   hits[{id,x,y}], h }. The page mounts a scene into layers and
    animates marks by key; export stringifies the same scene. */
 /* QUADRANT — "higher on a higher-is-better measure, lower on a lower-is-better
    one", bounded by the FIELD median on each axis (all Pieces in the data set
@@ -498,34 +492,10 @@ function renderMap(ctx){
   return { axes, lines: '', marks, labels: renderLabels(placed, S), hits: marks.map(m => ({ id: m.id, x: m.X, y: m.Y })), h };
 }
 
-const ranked = ({ pieces, def }, vm) => pieces.filter(p => vm.get(p) != null).sort((a, b) => vm.get(b) - vm.get(a) || a.name.localeCompare(b.name))
+const ranked = ({ pieces, def }, vm = M[def.value]) => pieces.filter(p => vm.get(p) != null).sort((a, b) => vm.get(b) - vm.get(a) || a.name.localeCompare(b.name))
   .concat(pieces.filter(p => vm.get(p) == null)).slice(0, def.limit);
-const renderBars = ctx => ctx.S.phone ? renderRows(ctx) : renderColumns(ctx);
-function renderRows(ctx){
-  const { S, w, def, hl } = ctx, vm = M[def.value], rows = ranked(ctx, vm);
-  const gap = S.labelGap * 1.5, nameX = S.mk * 2.9 + gap, lineH = S.label * 1.25, bar = S.mk * 2;
-  const nameW = Math.max(0, ...rows.map(p => tw(p.full, S.label, 500))), x1 = w - tw('100', S.label, 500, true) - gap;
-  const beside = x1 - nameX - nameW - gap * 2 >= S.mk * 8, x0 = beside ? nameX + nameW + gap * 2 : nameX;
-  const xs = linScale(0, 100, x0, x1), top = S.tick * 1.9, marks = [], hits = [];
-  let y = top;
-  for (const p of rows){
-    const v = vm.get(p), names = beside ? [p.full] : wrap(p.full, S.label, w - nameX, 500).flatMap(line => breakLine(line, S.label, w - nameX, 500));
-    const nameH = beside ? 0 : names.length * lineH, h = beside ? S.rowH : nameH + S.rowH, cy = nameH + (beside ? h / 2 : bar), end = xs(v ?? 0), r = Math.min(S.hair * 2.5, end - x0);
-    let html = `<g transform="translate(${f1(S.mk * 1.45)} ${f1(beside ? cy : lineH * .6)})">${markerSVG(p.L, S)}</g>`;
-    names.forEach((name, i) => { html += T(nameX, beside ? cy + S.label * .36 : lineH * (i + .95), name, { size: S.label, weight: 500, fill: p.id === hl ? COLOR.ink : COLOR.text }); });
-    if (end - x0 > .5) html += `<path d="M${f1(x0)},${f1(cy - bar / 2)}H${f1(end - r)}a${f1(r)},${f1(r)} 0 0 1 ${f1(r)},${f1(r)}V${f1(cy + bar / 2 - r)}a${f1(r)},${f1(r)} 0 0 1 ${f1(-r)},${f1(r)}H${f1(x0)}Z" fill="${p.L.color}"/>`;
-    html += T(end + gap, cy + S.label * .36, fmtScore(v), { size: S.label, weight: 500, mono: true, fill: v == null ? COLOR.faint : COLOR.ink });
-    marks.push({ key: p.id, id: p.id, fam: p.fam, p, X: 0, Y: y, html, row: true });
-    hits.push({ id: p.id, x: 0, y, w, h, px: end, py: y + cy, below: true });
-    y += h;
-  }
-  let axes = '';
-  for (const t of [0, 25, 50, 75, 100]) axes += `<line x1="${f1(xs(t))}" y1="${f1(top - S.tickLen)}" x2="${f1(xs(t))}" y2="${f1(y)}" stroke="${t ? COLOR.grid : COLOR.axis}" stroke-width="${S.hair}"${t ? ` stroke-dasharray="${f1(S.hair * 2)} ${f1(S.hair * 3)}"` : ''}/>`;
-  for (const t of [0, 50, 100]) axes += T(xs(t), S.tick, String(t), { size: S.tick, weight: 400, mono: true, fill: COLOR.tick, anchor: 'middle' });
-  return { axes, lines: '', marks, labels: '', hits, h: y };
-}
 function renderColumns(ctx){
-  const { S, w, def } = ctx, vm = M[def.value], rows = ranked(ctx, vm);
+  const { S, w, def } = ctx, vm = M[def.value], rows = ranked(ctx);
   const n = Math.max(rows.length, 1), ANG = 50, COS = Math.cos(ANG * Math.PI / 180), SIN = Math.sin(ANG * Math.PI / 180);
   let slot = w / n, nameSize, nameW, padL = 0;
   for (let k = 0; k < 3; k++){
@@ -537,14 +507,14 @@ function renderColumns(ctx){
   const size = Math.min(S.tick, slot * .62), mk = Math.min(S.mk, slot * .3), Sx = Object.assign({}, S, { mk });
   const bw = Math.max(2, Math.min(slot * .68, S.mk * 5)), rr = Math.min(bw / 2, S.hair * 2.5);
   const top = size * 1.6, below = mk * 3.4 + S.labelGap * 2, nameH = nameW * SIN + S.hair;
-  const plotH = ctx.exp ? Math.max(S.rowH * 3, ctx.h - top - below - nameH) : ctx.h || S.rowH * 10, base = top + plotH;
+  const plotH = Math.max(S.rowH * 3, ctx.h - top - below - nameH), base = top + plotH;
   const sc = linScale(0, 100, base, top);
   const nameY = base + below, H = nameY + nameH;
   let axes = '';
   for (const t of [25, 50, 75, 100]) axes += `<line x1="${f1(padL)}" y1="${f1(sc(t))}" x2="${f1(w)}" y2="${f1(sc(t))}" stroke="${COLOR.grid}" stroke-width="${S.hair}" stroke-dasharray="${f1(S.hair * 2)} ${f1(S.hair * 3)}"/>`;
   for (const t of [0, 50, 100]) axes += T(padL - S.labelGap * 1.5, sc(t) + nameSize * .36, String(t), { size: f1(nameSize), weight: 400, mono: true, fill: COLOR.tick, anchor: 'end' });
   axes += `<line x1="${f1(padL)}" y1="${f1(base)}" x2="${f1(w)}" y2="${f1(base)}" stroke="${COLOR.axis}" stroke-width="${S.hair}"/>`;
-  const marks = [], hits = [];
+  const marks = [];
   rows.forEach((p, i) => {
     const v = vm.get(p), cx = slot / 2, X = padL + i * slot;
     let html = '';
@@ -553,10 +523,9 @@ function renderColumns(ctx){
     html += T(cx, yTop - size * .45, fmtScore(v), { size: f1(size), weight: 500, mono: true, fill: v == null ? COLOR.faint : COLOR.ink, anchor: 'middle' });
     html += `<g transform="translate(${f1(cx)} ${f1(base + mk * 1.6 + S.labelGap)})">${markerSVG(p.L, Sx)}</g>`;
     html += `<g transform="translate(${f1(cx + nameSize * .3)} ${f1(nameY)}) rotate(-${ANG})">${T(0, 0, p.full, { size: f1(nameSize), weight: 500, fill: p.id === ctx.hl ? COLOR.ink : COLOR.muted, anchor: 'end' })}</g>`;
-    marks.push({ key: p.id, id: p.id, fam: p.fam, p, X, Y: 0, html, row: true });
-    hits.push({ id: p.id, x: X, y: top, w: slot, h: H - top, px: X + cx, py: yTop });
+    marks.push({ key: p.id, id: p.id, fam: p.fam, p, X, Y: 0, html });
   });
-  return { axes, lines: '', marks, labels: '', hits, h: H };
+  return { axes, lines: '', marks, labels: '', h: H };
 }
 
 const STOP = new Set(['a','an','and','at','in','of','the','to','on','for','with','by','from','into']);
@@ -611,7 +580,7 @@ const CHARTS = [
     title: () => 'Which Pieces are alike', caption: () => 'Pieces sit close together when their sound, picture, structure and title measure alike. Directions carry no meaning.',
     height: w => w < 560 ? 380 : Math.round(Math.min(480, w * .42)),
     tip: p => [['Uniqueness', fmtScore(p.uniqueness)], ['Complexity', fmtScore(p.complexity)], ['Sync', fmtScore(p.sync)]] },
-  { key:'sync', render:renderBars, value:'sync', controls:[], defaults:{}, height: w => w < 560 ? 168 : 240,
+  { key:'sync', render:renderColumns, value:'sync', controls:[], defaults:{},
     title: () => 'Sync', caption: () => M.sync.say,
     tip: p => [['Sync', fmtScore(p.sync)], ['Event', fmtScore(p.syncEvent)], ['Continuous', fmtScore(p.syncCont)], ['Lag', p.lagMs != null ? p.lagMs + ' ms' : 'n/a']] },
   { key:'to', render:renderScatter, ref:'diagonal', refName:'1:1', needsDetail:true,
@@ -629,7 +598,7 @@ const CHARTS = [
   { key:'words', render:renderWords, controls:[], defaults:{},
     title: () => 'Words in titles', caption: () => 'Each mark is one model that used the word in its Piece’s title. Words like “the” are left out.',
     tip: () => [] },
-  ...['complexity', 'uniqueness'].map(k => ({ key:'col-' + k, render:renderBars, value:k, controls:[], defaults:{}, height: w => w < 560 ? 168 : 240,
+  ...['complexity', 'uniqueness'].map(k => ({ key:'col-' + k, render:renderColumns, value:k, controls:[], defaults:{},
     title: () => M[k].label, caption: () => M[k].say,
     tip: p => k === 'complexity' ? [['Complexity', fmtScore(p.complexity)], ['Music', fmtScore(p.musicComplexity)], ['Picture', fmtScore(p.pictureComplexity)]]
       : [['Uniqueness', fmtScore(p.uniqueness)]] })),
@@ -841,10 +810,9 @@ class ChartView {
     this.def = def; this.first = true; this.focusId = null; this.pinned = false;
     const sec = this.sec = el(`<section class="cf" id="chart-${def.key}" aria-labelledby="t-${def.key}">
       <div class="cf-head"><h2 class="cf-title" id="t-${def.key}"><span></span></h2><div class="cf-tools"></div></div>
-      <div class="cf-plot"><svg class="pl" xmlns="${NS}" tabindex="0" role="img"><g class="ax"></g><g class="ln"></g><g class="mk"></g><g class="lbl"></g></svg><div class="tip" role="tooltip"></div></div>
+      <div class="cf-plot"></div>
       <div class="cf-foot"><p class="cf-cap"></p></div></section>`);
-    this.svg = sec.querySelector('svg'); this.L = { ax: sec.querySelector('.ax'), ln: sec.querySelector('.ln'), mk: sec.querySelector('.mk'), lbl: sec.querySelector('.lbl') };
-    this.tip = sec.querySelector('.tip'); this.plot = sec.querySelector('.cf-plot');
+    this.plot = sec.querySelector('.cf-plot');
     const tools = sec.querySelector('.cf-tools'), c = () => state.c[def.key], set = (k, v) => { c()[k] = v; if (c().quad === 'on' && c().y === 'balance' && c().x === 'cost') c().quad = 'auto'; commit(); };
     this.ctls = [];
     for (const k of def.controls){
@@ -858,9 +826,16 @@ class ChartView {
     }
     this.xp = ExportMenu(this); sec.querySelector('.cf-head').append(this.xp);
     tools.hidden = !def.controls.length;
-    this.legend = Legend(this); sec.querySelector('.cf-head').after(this.legend);
-    this.wire();
+    this.mount();
     new ResizeObserver(() => { const w = this.plot.clientWidth; if (w && w !== this.w) this.update({ resize: true }); }).observe(this.plot);
+  }
+  mount(){
+    const svg = this.svg = el(`<svg class="pl" xmlns="${NS}" tabindex="0" role="img"><g class="ax"></g><g class="ln"></g><g class="mk"></g><g class="lbl"></g></svg>`);
+    this.L = { ax: svg.querySelector('.ax'), ln: svg.querySelector('.ln'), mk: svg.querySelector('.mk'), lbl: svg.querySelector('.lbl') };
+    this.tip = el('<div class="tip" role="tooltip"></div>');
+    this.plot.append(svg, this.tip);
+    this.legend = Legend(this); this.sec.querySelector('.cf-head').after(this.legend);
+    this.wire();
   }
   slug(){ return slug(this.sec.querySelector('.cf-title span').textContent).slice(0, 40) || this.def.key; }
   ctx(S, w, h, exp = false){ const c = state.c[this.def.key], vis = visiblePieces(); return { S, w, h, exp, field: pieces(), def: this.def, cfg: this.def.cfg ? this.def.cfg(c) : c, pieces: vis, hl: state.hl, density: state.lbl, mustName: state.lbl === 'all' && vis.length <= 25 && (exp || w >= 700) }; }
@@ -871,6 +846,10 @@ class ChartView {
     this.sec.querySelector('.cf-cap').textContent = def.caption(c);
     if (this.heading) this.heading.textContent = def.question ? def.question(c) : ANALYSIS_CHARTS.find(a => a.key === def.key).question;
     if (def.needsDetail && !detailsRead) return;
+    this.draw(w, opts);
+  }
+  draw(w, opts){
+    const def = this.def, c = state.c[def.key];
     this.ctls.forEach(n => n.sync()); this.legend.sync();
     const scene = this.scene = def.render(this.ctx(w < 560 ? SIZE.phone : SIZE.page, w, def.height ? def.height(w) : 0));
     this.svg.setAttribute('width', w); this.svg.setAttribute('height', scene.h); this.svg.setAttribute('viewBox', `0 0 ${w} ${scene.h}`);
@@ -889,7 +868,7 @@ class ChartView {
     marks.forEach((m, i) => {
       let n = old.get(m.key); const tf = `translate(${f1(m.X)}px, ${f1(m.Y)}px)`;
       if (n && !n.classList.contains('exit')){ old.delete(m.key); n.style.transform = tf; if (n._h !== m.html){ n.firstChild.innerHTML = m.html; n._h = m.html; } layer.appendChild(n); return; }
-      n = document.createElementNS(NS, 'g'); n.setAttribute('class', 'm enter' + (m.row ? ' row' : '')); n.dataset.key = m.key; n.dataset.id = m.id; n.dataset.fam = m.fam;
+      n = document.createElementNS(NS, 'g'); n.setAttribute('class', 'm enter'); n.dataset.key = m.key; n.dataset.id = m.id; n.dataset.fam = m.fam;
       n.style.transform = tf; n.innerHTML = `<g class="mi">${m.html}</g>`; n._h = m.html;
       n.style.setProperty('--d', (this.first ? Math.min(i * MOTION.stagger, MOTION.staggerMax) : 0) + 'ms');
       layer.appendChild(n);
@@ -914,29 +893,32 @@ class ChartView {
     this.L.mk.querySelectorAll('.m').forEach(n => n.classList.toggle('hl', n.dataset.id === state.hl));
     if (this.focusId) this.showTip(this.focusId); else this.tip.classList.remove('show', 'pinned');
   }
+  readFor(p, then){
+    if (p.detailed) return;
+    p.detailed = 'reading';
+    void readPieceDetail(p).then(detail => { Object.assign(p, detail, { detailed: 'read' }); then(); }, () => { p.detailed = null; });
+  }
+  tipHtml(p, tab = ' tabindex="-1"'){
+    const c = state.c[this.def.key], rows = [['Lab', p.lab], ...this.def.tip(p, this.def.cfg ? this.def.cfg(c) : c)].filter(([, v]) => p.detailed === 'read' || v !== 'n/a');
+    return `<div class="who">${markerIcon(p.L)}<span>${esc(p.name)}</span>${p.effort && p.fam.startsWith('f:') ? `<em>${esc(p.effort)}</em>` : ''}</div><div class="ttl">${esc(p.title)}</div>${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}<a href="/p/${encodeURIComponent(p.id)}" target="_blank" rel="noopener"${tab}>Open Piece <span aria-hidden="true">→</span></a>`;
+  }
   showTip(id){
     const p = pieces().find(q => q.id === id), h = this.scene.hits.find(q => q.id === id); if (!p || !h) return;
-    if (!p.detailed){
-      p.detailed = 'reading';
-      void readPieceDetail(p).then(detail => { Object.assign(p, detail, { detailed: 'read' }); if (this.focusId !== id) return; const follow = this.keyed && !this.outOfView(); this.showTip(id); if (follow) this.reveal(); }, () => { p.detailed = null; });
-    }
-    const c = state.c[this.def.key], rows = [['Lab', p.lab], ...this.def.tip(p, this.def.cfg ? this.def.cfg(c) : c)].filter(([, v]) => p.detailed === 'read' || v !== 'n/a');
-    this.tip.innerHTML = `<div class="who">${markerIcon(p.L)}<span>${esc(p.name)}</span>${p.effort && p.fam.startsWith('f:') ? `<em>${esc(p.effort)}</em>` : ''}</div><div class="ttl">${esc(p.title)}</div>${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}<a href="/p/${encodeURIComponent(p.id)}" target="_blank" rel="noopener" tabindex="-1">Open Piece <span aria-hidden="true">→</span></a>`;
-    const ax = h.w ? h.px : h.x, ay = h.w ? h.py : h.y, W = this.plot.clientWidth, H = this.plot.clientHeight;
+    this.readFor(p, () => { if (this.focusId !== id) return; const follow = this.keyed && !this.outOfView(); this.showTip(id); if (follow) this.reveal(); });
+    this.tip.innerHTML = this.tipHtml(p);
+    const { x: ax, y: ay } = h, W = this.plot.clientWidth, H = this.plot.clientHeight;
     this.tip.classList.add('show'); this.tip.classList.toggle('pinned', this.pinned);
     const tw_ = this.tip.offsetWidth, th = this.tip.offsetHeight;
     let x = ax + 14, y = ay - th / 2;
     if (x + tw_ > W) x = ax - tw_ - 14;
-    if (x < 0 || h.below) x = Math.max(0, Math.min(W - tw_, ax - tw_ / 2));
+    if (x < 0) x = Math.max(0, Math.min(W - tw_, ax - tw_ / 2));
     y = Math.max(0, Math.min(H - th + 8, y));
-    if (h.below || (x < ax && x + tw_ > ax)) y = ay + 14 + th > H && ay - th - 14 >= 0 ? ay - th - 14 : ay + 14;
-    if (h.below && y + th > H){ x = 0; y = ay + 8; }
+    if (x < ax && x + tw_ > ax) y = ay + 14 + th > H && ay - th - 14 >= 0 ? ay - th - 14 : ay + 14;
     this.tip.style.transform = `translate(${f1(x)}px, ${f1(y)}px)`;
   }
   outOfView(){
     const h = this.scene.hits.find(q => q.id === this.focusId); if (!h) return 0;
-    const plot = this.svg.getBoundingClientRect(), tip = this.tip.getBoundingClientRect(), bar = toolbar.bar, gap = 8, y = h.w ? h.py : h.y;
-    const [from, to] = h.below ? [h.y, h.y + h.h] : [y - SIZE.page.hit / 2, y + SIZE.page.hit / 2];
+    const plot = this.svg.getBoundingClientRect(), tip = this.tip.getBoundingClientRect(), bar = toolbar.bar, gap = 8, from = h.y - SIZE.page.hit / 2, to = h.y + SIZE.page.hit / 2;
     const above = Math.min(tip.top, plot.top + from) - gap - (bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0);
     const below = Math.max(tip.bottom, plot.top + to) + gap - document.documentElement.clientHeight;
     return above < 0 ? above : Math.max(0, Math.min(above, below));
@@ -945,7 +927,6 @@ class ChartView {
   nearest(px, py){
     let best = null, bd = SIZE.page.hit;
     for (const h of this.scene.hits){
-      if (h.w){ if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) return h; continue; }
       const d = Math.hypot(h.x - px, h.y - py); if (d < bd){ bd = d; best = h; }
     }
     return best;
@@ -960,7 +941,7 @@ class ChartView {
       if (!h){ this.pinned = false; this.focusId = null; if (state.hl){ state.hl = null; commit({ labelsOnly: true }); } else this.applyFocus(); return; }
       const same = state.hl === h.id; this.pinned = !same; this.focusId = same ? null : h.id; state.hl = same ? null : h.id; commit({ labelsOnly: true });
     });
-    const order = () => { const seen = new Set(); return this.scene.hits.filter(h => !seen.has(h.id) && seen.add(h.id)).sort((a, b) => (a.w ? a.x - b.x || a.y - b.y : a.x - b.x || a.y - b.y)); };
+    const order = () => { const seen = new Set(); return this.scene.hits.filter(h => !seen.has(h.id) && seen.add(h.id)).sort((a, b) => a.x - b.x || a.y - b.y); };
     svg.addEventListener('keydown', e => {
       const o = order(); if (!o.length) return;
       let i = o.findIndex(h => h.id === this.focusId);
@@ -978,6 +959,61 @@ class ChartView {
     });
     svg.addEventListener('blur', () => { if (!this.pinned){ this.focusId = null; this.applyFocus(); } });
     document.addEventListener('pointerdown', e => { this.keyed = false; if (this.pinned && !this.sec.contains(e.target)){ this.pinned = false; this.focusId = null; this.applyFocus(); } });
+  }
+}
+class BarsView extends ChartView {
+  mount(){ this.sec.style.visibility = 'hidden'; }
+  open(mountBars){
+    const host = el('<div class="bars"></div>');
+    this.plot.append(host); this.paint = mountBars(host);
+    this.sec.style.visibility = '';
+    this.update();
+  }
+  draw(w){
+    const rows = ranked(this.ctx()), picked = rows.find(p => p.id === state.hl);
+    if (!this.paint) return this.hold(w, rows);
+    const selected = picked && this.pinned === picked.id ? picked.id : null;
+    const lit = p => !picked || selected || p === picked || (picked.fam.startsWith('f:') && p.fam === picked.fam);
+    this.paint({
+      label: this.def.title(),
+      height: 258,
+      bars: rows.map(p => ({
+        id: p.id, label: p.full, value: M[this.def.value].get(p), href: `/p/${encodeURIComponent(p.id)}`, lab: p.L,
+        color: lit(p) ? p.L.color : `color-mix(in srgb, ${p.L.color} 20%, var(--card))`,
+      })),
+      selected,
+      facts: id => this.tipHtml(pieces().find(p => p.id === id), ''),
+      labs: legendLabs(),
+      labsOn: [...visibleSet() ?? []],
+      onLabs: labs => { state.labs = !labs.length || labs.length === labsPresent().length ? null : new Set(labs); commit(); },
+      onExclude: lab => onChip(labIdentity(lab), { altKey: true }),
+      onPick: id => this.choose(this.pinned === id ? null : id),
+      onClear: () => this.choose(null),
+      onDismiss: () => { this.pinned = null; this.draw(w); },
+      onShow: id => {
+        for (const v of views) if (v !== this && v.paint && v.pinned){ v.pinned = null; v.update(); }
+        this.readFor(pieces().find(p => p.id === id), () => this.update());
+      },
+    });
+  }
+  hold(w, rows){
+    const n = rows.length, wide = (p, size = 12) => tw(p.full, size, 400), name = Math.max(0, ...rows.map(p => wide(p)));
+    const stands = [12, 11].find(size => {
+      const room = rows.reduce((most, p, i) => { const at = (i + .5) / n; return Math.max(most, (wide(p, size) * .643 + 4 - (w - 2) * at) / (1 - at)); }, 30);
+      return (w - room - 2) / n >= size + 3.5;
+    });
+    const plot = w >= 32 + n * (name + 8) ? 259 : stands ? 286 + name * stands / 12 * .795 : n * (w < 480 && w < name + 96 ? 39.2 : 23.6);
+    const chip = innerWidth > 640 ? 22 : 44, pad = innerWidth > 350 ? 12 : 0;
+    let legend = chip, x = 0;
+    for (const size of [...legendLabs().map(L => tw(L.name, 12) + 17), ...visibleSet() ? [tw('Show all', 12)] : []]){
+      if (x && x + size + pad > w + pad / 2){ legend += chip + 4; x = 0; }
+      x += size + pad + 4;
+    }
+    this.sec.parentElement.style.minHeight = `${Math.round(this.heading.offsetHeight + this.sec.offsetHeight + legend + plot + 27)}px`;
+  }
+  choose(id){
+    for (const v of views) if (v.paint) v.pinned = null;
+    this.pinned = state.hl = id; commit({ labelsOnly: true });
   }
 }
 
@@ -1066,6 +1102,17 @@ async function readPieceDetail({ id, detailUrl }){
     lagMs: scores.syncMeasures.lagMs,
   };
 }
+async function openBars(root){
+  const { mountBars } = await import('./shared-bars');
+  const page = document.documentElement, held = [...document.querySelectorAll('.q')].find(q => q.getBoundingClientRect().bottom > 0), top = held?.getBoundingClientRect().top;
+  page.style.overflowAnchor = 'none';
+  for (const v of views) if (v.def.value) v.open(mountBars);
+  await new Promise(resolve => setTimeout(resolve));
+  root.classList.add('drawn');
+  for (const v of views) v.sec.parentElement.style.minHeight = '';
+  if (held) scrollBy({ top: held.getBoundingClientRect().top - top, behavior: 'instant' });
+  page.style.overflowAnchor = '';
+}
 (async () => {
   cssTokens();
   const faces = document.createElement('style');
@@ -1080,16 +1127,16 @@ async function readPieceDetail({ id, detailUrl }){
   field = prepare(raw);
   readHash();
   toolbar.mount();
-  views = CHARTS.map(d => new ChartView(d));
+  views = CHARTS.map(d => new (d.value ? BarsView : ChartView)(d));
   for (const v of views){
     const slot = root.querySelector(`[data-chart-slot="${v.def.key}"]`);
     v.heading = slot.querySelector('.q-title');
     slot.append(v.sec);
   }
   commit({ fromAddress: true });
-  root.classList.add('drawn');
   const linked = new URLSearchParams(location.hash.slice(1)).get('chart') || new URLSearchParams(location.search).get('chart');
   if (linked) document.getElementById('chart-' + (linked === 'col-sync' ? 'sync' : linked))?.scrollIntoView({ block: 'start' });
+  const bars = openBars(root).then(() => true, () => false);
   const read = new Set();
   while (read.size < field.length){
     const pending = field.filter(p => !read.has(p.id));
@@ -1104,8 +1151,8 @@ async function readPieceDetail({ id, detailUrl }){
       await new Promise(resolve => setTimeout(resolve, 15_000));
     }
   }
-  unavailable.hidden = true;
   detailsRead = true;
   commit();
+  unavailable.hidden = await bars;
   document.documentElement.dataset.ready = '1';
 })();
