@@ -120,7 +120,9 @@ function mountStage() {
           samples++;
         }
       }
-      tints[at] = `rgb(${sum.map((value) => Math.round(value / samples)).join(' ')})`;
+      const [red, green, blue] = sum.map((value) => value / samples);
+      const dim = Math.min(1, 62 / (0.2126 * red + 0.7152 * green + 0.0722 * blue));
+      tints[at] = `rgb(${[red, green, blue].map((value) => Math.round(value * dim)).join(' ')})`;
     }
     if (at === index) layout.style.setProperty('--edge', tints[at]!);
   }

@@ -9,7 +9,7 @@ judge the music.
 
 | Part | Responsibility |
 | --- | --- |
-| [Workshop](https://github.com/wlkr-si/bach-workshop) (private) | Runs models, records and checks Pieces, keeps private run records. |
+| Workshop (private) | Runs models, records and checks Pieces, keeps private run records. |
 | [Vault](https://github.com/wlkr-si/bach-vault) | Holds the permanent record and original media and publishes the active index. |
 | Site (this repository) | Displays and plays the Vault catalogue at [bach.wlkr.si](https://bach.wlkr.si). |
 
