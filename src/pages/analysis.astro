@@ -4,7 +4,7 @@ import { formatCost } from '../lib/scores';
 import Layout from '../layouts/Layout.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import { pieceValues, metrics, format, median, formatUsd, formatDuration } from '../lib/results';
-import { labIdentity } from '../lib/lab-identity.mjs';
+import { labIdentity, UNREPORTED } from '../lib/lab-identity.mjs';
 import { scoreMetrics } from '../lib/scores';
 import '../styles/analytics.css';
 import { chartImagePath } from '../lib/share-images';
@@ -25,7 +25,7 @@ const span = (values: number[], write: (value: number) => string) =>
   values.length ? { middle: write(median(values)), range: `${write(Math.min(...values))} to ${write(Math.max(...values))}` } : null;
 const whole = (value: number) => Math.round(value).toLocaleString('en-US');
 const glance = [
-  { label: 'Models', value: String(results.length), note: `from ${new Set(results.map(({ lab }) => lab)).size} labs` },
+  { label: 'Models', value: String(results.length), note: `from ${new Set(results.map(({ lab }) => lab).filter((lab) => lab !== UNREPORTED)).size} named labs` },
   ...[
     ['Median cost per Piece', span(known((piece) => piece.scores.costUsd), formatUsd)] as const,
     ['Median time to make', span(known((piece) => piece.measurements.wall), formatDuration)] as const,
@@ -36,7 +36,7 @@ const glance = [
 const spreads = scoreMetrics.slice(0, 3).map(({ key, label }) => {
   const marks = results.flatMap((piece) => {
     const value = piece.scores[key];
-    return value == null ? [] : [{ piece, value, color: labIdentity(piece.lab ?? '').color }];
+    return value == null ? [] : [{ piece, value, color: labIdentity(piece.lab).color }];
   });
   const values = marks.map(({ value }) => value);
   return { label, marks, note: values.length ? `median ${whole(median(values))} · ${whole(Math.min(...values))}–${whole(Math.max(...values))}` : '' };

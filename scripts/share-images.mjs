@@ -9,7 +9,7 @@ import {
 const designs = [
   '.github/workflows/share-images.yml', 'scripts/share-images.mjs', 'package-lock.json',
   'src/lib/image-paths.mjs', 'src/lib/sleeve.mjs', 'src/lib/charts.mjs', 'src/lib/results.ts',
-  'src/lib/vault.ts', 'src/lib/scores.ts', 'src/lib/model-name.mjs',
+  'src/lib/lab-identity.mjs', 'src/lib/lab-shape.mjs', 'src/lib/vault.ts', 'src/lib/scores.ts', 'src/lib/model-name.mjs',
   'src/components/ResultsCharts.astro', 'src/styles/chart-fonts.css', 'src/styles/charts.css',
   'src/styles/global.css', 'src/styles/analytics.css', 'src/pages/p/[slug]/analytics.astro',
   'astro.config.mjs', 'src/pages/analysis.astro', 'src/layouts/Layout.astro',

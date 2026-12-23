@@ -18,6 +18,8 @@ on:
       - src/lib/sleeve.mjs
       - src/lib/charts.mjs
       - src/lib/results.ts
+      - src/lib/lab-identity.mjs
+      - src/lib/lab-shape.mjs
       - src/lib/vault.ts
       - src/lib/scores.ts
       - src/lib/model-name.mjs

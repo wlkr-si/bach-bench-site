@@ -1,6 +1,6 @@
 import { readDetail } from './vault';
 import chartFonts from '../styles/chart-fonts.css?raw';
-import { labIdentity, slug } from './lab-identity.mjs';
+import { labIdentity, labSlug, slug } from './lab-identity.mjs';
 import { isOutline, shapePath } from './lab-shape.mjs';
 import { ANALYSIS_CHARTS } from './analysis-charts.mjs';
 import { MARK_D, MARK_HEIGHT, MARK_WIDTH } from './mark.mjs';
@@ -41,12 +41,7 @@ const FORMATS = { '4x5': { W:1080, H:1350, pad:60 }, '16x9': { W:1600, H:900, pa
 const MOTION = { move:240, fade:180, enter:200, stagger:12, staggerMax:200 };
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-/* ============ 2. IDENTITY: lab = shape + colour, fixed slot ============
-   First 16 slots: 8 hues (validated on #0a0a0a; adjacent CVD 6.1 is legal only
-   because shape always rides along) × filled shapes for slots 0–7 and
-   outlined/new shapes for 8–15, with the hue rotated by 3 so no two slots
-   share both shape and colour. A lab keeps its slot forever; new labs append. */
-/* Labs named in legends. Others still draw with their own shape and colour. */
+/* ============ 2. IDENTITY ============ */
 const LEGEND_LABS = ['Anthropic','OpenAI','xAI','Google'];
 
 /* ============ 3. DATA ============ */
@@ -634,14 +629,14 @@ function readHash(){
   const q = new URLSearchParams(location.hash.slice(1));
   state.lbl = LBL.includes(q.get('labels')) ? q.get('labels') : 'all';
   state.hl = q.get('model') || null;
-  state.labs = q.get('labs') ? new Set(q.get('labs').split(',')) : null;
+  state.labs = q.get('labs') ? new Set(q.get('labs').split(',').map(labSlug)) : null;
   for (const d of CHARTS){
     const c = state.c[d.key] = Object.assign({}, d.defaults);
     for (const k of Object.keys(d.defaults)){ const v = q.get(`${d.key}.${k}`); if (v != null && validFor(d, k, v)) c[k] = v; }
   }
 }
 function validFor(d, k, v){ return k === 'x' ? d.xOptions.includes(v) : k === 'y' ? d.yOptions.includes(v) : k === 'scale' ? ['log','lin'].includes(v) : k === 'ref' ? ['on','off'].includes(v) : k === 'quad' ? ['auto','on','off'].includes(v) : false; }
-function writeHash(){
+function writeHash(replace){
   const q = new URLSearchParams();
   if (state.labs) q.set('labs', [...state.labs].join(','));
   if (state.hl) q.set('model', state.hl);
@@ -651,17 +646,17 @@ function writeHash(){
   for (const d of CHARTS) for (const [k, v] of Object.entries(state.c[d.key])) if (v !== d.defaults[k]) q.set(`${d.key}.${k}`, v);
   const s = q.toString().replace(/%2C/g, ',');
   const next = s ? '#' + s : location.pathname + location.search;
-  if (location.hash !== (s ? '#' + s : '')) history.pushState(null, '', next);
+  if (location.hash !== (s ? '#' + s : '')) history[replace ? 'replaceState' : 'pushState'](null, '', next);
 }
 const pieces = () => field;
-const labsPresent = () => [...new Map(pieces().map(p => [p.L.slug, p.L])).values()].sort((a, b) => a.slot - b.slot);
-const legendLabs = () => labsPresent().filter(L => LEGEND_LABS.includes(L.name));
+const labsPresent = () => [...new Map(pieces().map(p => [p.L.slug, p.L])).values()].sort((a, b) => a.slot - b.slot || a.name.localeCompare(b.name));
+const legendLabs = () => labsPresent().filter(L => LEGEND_LABS.includes(L.name) || state.labs?.has(L.slug));
 function visibleSet(){ if (!state.labs) return null; const present = labsPresent().map(L => L.slug).filter(s => state.labs.has(s)); return present.length ? new Set(present) : null; }
 const visiblePieces = () => { const v = visibleSet(); return v ? pieces().filter(p => v.has(p.L.slug)) : pieces(); };
 const isDirty = () => !!(visibleSet() || state.hl || state.lbl !== 'all' || CHARTS.some(d => Object.entries(state.c[d.key]).some(([k, v]) => v !== d.defaults[k])));
 let views = [];
-function commit(opts = {}){ writeHash(); toolbar.sync(); views.forEach(v => v.update(opts)); }
-addEventListener('hashchange', () => { readHash(); commit(); });
+function commit(opts = {}){ writeHash(opts.fromAddress); toolbar.sync(); views.forEach(v => v.update(opts)); }
+addEventListener('hashchange', () => { readHash(); commit({ fromAddress: true }); });
 darkPage.addEventListener('change', () => { dressPage(); commit(); });
 
 /* ============ 13. CONTROLS (one implementation each, used everywhere) ============ */
@@ -755,7 +750,7 @@ function Legend(view){
       b.addEventListener('click', e => {
         const touch = b._touch; b._touch = false;
         if (touch){ view.hoverLab = view.hoverLab === b.dataset.lab ? null : b.dataset.lab; view.stickyLab = !!view.hoverLab; view.applyFocus(); return; }
-        onChip(IDS.get(labsPresent().find(L => L.slug === b.dataset.lab).name), e);
+        onChip(labIdentity(b.dataset.lab), e);
       });
     });
     // hovering a lab lights up its models in this chart
@@ -909,7 +904,7 @@ class ChartView {
       p.detailed = 'reading';
       void readPieceDetail(p).then(detail => { Object.assign(p, detail, { detailed: 'read' }); if (this.focusId === id) this.showTip(id); }, () => { p.detailed = null; });
     }
-    const c = state.c[this.def.key], rows = this.def.tip(p, this.def.cfg ? this.def.cfg(c) : c).filter(([, v]) => p.detailed === 'read' || v !== 'n/a');
+    const c = state.c[this.def.key], rows = [['Lab', p.lab], ...this.def.tip(p, this.def.cfg ? this.def.cfg(c) : c)].filter(([, v]) => p.detailed === 'read' || v !== 'n/a');
     this.tip.innerHTML = `<div class="who">${markerIcon(p.L)}<span>${esc(p.name)}</span>${p.effort && p.fam.startsWith('f:') ? `<em>${esc(p.effort)}</em>` : ''}</div><div class="ttl">${esc(p.title)}</div>${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}<a href="/p/${encodeURIComponent(p.id)}" target="_blank" rel="noopener" tabindex="-1">Open Piece <span aria-hidden="true">→</span></a>`;
     const ax = h.w ? h.px : h.x, ay = h.w ? h.py : h.y, W = this.plot.clientWidth, H = this.plot.clientHeight;
     this.tip.classList.add('show'); this.tip.classList.toggle('pinned', this.pinned);
@@ -1068,7 +1063,7 @@ async function readPieceDetail({ id, detailUrl }){
     v.heading = slot.querySelector('.q-title');
     slot.append(v.sec);
   }
-  commit();
+  commit({ fromAddress: true });
   const linked = new URLSearchParams(location.hash.slice(1)).get('chart') || new URLSearchParams(location.search).get('chart');
   if (linked) document.getElementById('chart-' + (linked === 'col-sync' ? 'sync' : linked))?.scrollIntoView({ block: 'start' });
   // The charts and tooltip rows that need a Piece's detail fill in when every detail is read.
