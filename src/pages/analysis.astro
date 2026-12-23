@@ -18,7 +18,6 @@ const ranges = metrics.map(({ key }) => {
     );
   return [Math.min(...readings), Math.max(...readings)];
 });
-// The field in numbers, read from the index the page already has.
 const known = (read: (piece: (typeof results)[number]) => number | null) =>
   results.map(read).filter((value): value is number => value != null && Number.isFinite(value));
 const span = (values: number[], write: (value: number) => string) =>
@@ -32,7 +31,6 @@ const glance = [
     ['Median code length', span(known((piece) => piece.measurements.lines), (value) => `${whole(value)} lines`)] as const,
   ].flatMap(([label, reading]) => (reading ? [{ label, value: reading.middle, note: reading.range.replaceAll(' lines to', ' to') }] : [])),
 ];
-// Where every model sits on each score, from 0 to 100.
 const spreads = scoreMetrics.slice(0, 3).map(({ key, label }) => {
   const marks = results.flatMap((piece) => {
     const value = piece.scores[key];
@@ -73,7 +71,7 @@ const preview = chartPreview || image?.(chartImagePath('cc', '16x9'));
                 class="spread-mark"
                 href={`/p/${piece.slug}/`}
                 data-mark={piece.slug}
-                style={`left:${value.toFixed(2)}%;--lab:${color}`}
+                style={`left:${value.toFixed(2)}%;--at:${value.toFixed(2)};--lab:${color}`}
                 aria-label={`${piece.modelName}: ${label} ${whole(value)}`}
               ><span>{piece.modelName} <b>{whole(value)}</b></span></a>
             ))}
@@ -196,7 +194,6 @@ const preview = chartPreview || image?.(chartImagePath('cc', '16x9'));
 </Layout>
 
 <script>
-  // Pointing at a model on one score line picks it out on all three.
   const spread = document.querySelector<HTMLElement>('.spread');
   const pick = (slug?: string) => {
     spread?.classList.toggle('picked', Boolean(slug));
@@ -206,6 +203,14 @@ const preview = chartPreview || image?.(chartImagePath('cc', '16x9'));
   spread?.addEventListener('pointerleave', () => pick());
   spread?.addEventListener('focusin', (event) => pick((event.target as Element).closest<HTMLElement>('.spread-mark')?.dataset.mark));
   spread?.addEventListener('focusout', () => pick());
+  let tapped: string | undefined;
+  spread?.addEventListener('click', (event) => {
+    const mark = (event.target as Element).closest<HTMLElement>('.spread-mark');
+    if (!mark || (event as PointerEvent).pointerType !== 'touch' || tapped === mark.dataset.mark) return;
+    event.preventDefault();
+    tapped = mark.dataset.mark;
+    pick(tapped);
+  });
 
   const picker = document.querySelector<HTMLSelectElement>('#metric');
   const tables = document.querySelectorAll<HTMLTableElement>('[data-result]');

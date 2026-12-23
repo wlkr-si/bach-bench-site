@@ -33,6 +33,9 @@ const SIZE = {
   page: { title:15, caption:12, legend:12, source:11, label:12, effort:10, tick:11, axisTitle:11.5, count:10.5,
           mk:5, ring:1.25, outline:2, hair:1, line:1.75, leader:0.9, halo:3.5, tickLen:3, labelGap:4,
           rowH:20, wordRow:24, hit:22, lineH:1.15 },
+  phone: { title:15, caption:12, legend:12, source:11, label:12, effort:11, tick:11, axisTitle:12, count:11,
+          mk:5, ring:1.25, outline:2, hair:1, line:1.75, leader:0.9, halo:3.5, tickLen:3, labelGap:4,
+          rowH:24, wordRow:24, hit:22, lineH:1.15, phone:true, clear:6 },
   feed: { title:58, caption:27, legend:26, source:24, label:25, effort:21, tick:23, axisTitle:24, count:22,
           mk:11, ring:3, outline:4.4, hair:2, line:4, leader:2, halo:7, tickLen:7, labelGap:8,
           rowH:44, wordRow:52, hit:0, lineH:1.15 },
@@ -227,18 +230,20 @@ function placeLabels(cands, obstacles, bounds, S){
   const fits = (c, sp, relaxed) => {
     const { ax, ay, r, w, h } = c, box = { x: sp.x, y: sp.y, w, h };
     if (box.x < bounds.x || box.y < bounds.y || box.x + w > bounds.x + bounds.w || box.y + h > bounds.y + bounds.h) return null;
-    if (obstacles.some(o => (o.mark || !own(c, o)) && hit(box, o, own(c, o) ? 0 : 1))) return null; // never cover any mark, its own included
-    if (placed.some(o => hit(box, o, 2))) return null;
+    if (obstacles.some(o => (o.mark || !own(c, o)) && hit(box, o, own(c, o) ? 0 : 1))) return null;
+    if (placed.some(o => hit(box, o, S.clear ?? 2))) return null;
+    if (S.phone && leaders.some(l => segBox(l[0], l[1], box))) return null;
     let seg = null;
     if (sp.leader){
       const nx = Math.max(box.x, Math.min(ax, box.x + w)), ny = Math.max(box.y, Math.min(ay, box.y + h)), an = Math.atan2(ny - ay, nx - ax);
       seg = [[ax + Math.cos(an) * (r + 2), ay + Math.sin(an) * (r + 2)], [nx - Math.cos(an) * 2, ny - Math.sin(an) * 2]];
       if (placed.some(o => segBox(seg[0], seg[1], o)) || marks.some(o => !own(c, o) && segBox(seg[0], seg[1], o))) return null;
+      if (S.phone && obstacles.some(o => o.owner === '-' && segBox(seg[0], seg[1], o))) return null;
       if (!relaxed && leaders.some(l => segX(l[0], l[1], seg[0], seg[1]))) return null;
-      if (marks.some(o => !own(c, o) && boxDist(box, o.x + o.w / 2, o.y + o.h / 2) < S.mk * 2.6)) return null; // a leader label keeps clear of other marks
+      if (marks.some(o => !own(c, o) && boxDist(box, o.x + o.w / 2, o.y + o.h / 2) < S.mk * 2.6)) return null;
     } else {
       const dOwn = boxDist(box, ax, ay);
-      if (marks.some(o => !own(c, o) && boxDist(box, o.x + o.w / 2, o.y + o.h / 2) < dOwn + S.mk * 1.5)) return null; // clearly nearer its own mark
+      if (marks.some(o => !own(c, o) && boxDist(box, o.x + o.w / 2, o.y + o.h / 2) < dOwn + S.mk * 1.5)) return null;
     }
     return { box, seg };
   };
@@ -249,7 +254,6 @@ function placeLabels(cands, obstacles, bounds, S){
     let best = null; for (const sp of spots) if ((best = fits(c, sp, false))) break;
     if (best) take(c, best); else if (c.must) left.push(c);
   }
-  // names that must appear (exports with ≤25 points): wider rings, then the nearest free spot anywhere
   for (const c of left){
     let best = null;
     for (const sp of ring(c, [c.h * 4.6, c.h * 6, c.h * 8, c.h * 10.5, c.h * 13], WIDE_ANG)) if ((best = fits(c, sp, true))) break;
@@ -333,15 +337,13 @@ function renderScatter(ctx){
   const rowKeys = [...rows.keys()].sort((a, b) => a === '0' ? -1 : b === '0' ? 1 : 0), colKeys = [...cols.keys()].sort((a, b) => Number(b === '0') - Number(a === '0'));
   const xd = domainFor(xm, main.map(d => d.xv).concat([...rows.values()].flat().map(d => d.xv)), xLog);
   const yd = domainFor(ym, main.map(d => d.yv).concat([...cols.values()].flat().map(d => d.yv)), yLog);
-  // vertical layout
   const inset = S.mk * 2.4;
   const topPad = S.axisTitle * 1.9, xBand = S.tickLen + S.tick * 1.5, xTitleH = S.axisTitle * 1.8;
-  const rowH = S.mk * 3.6, rowsBand = rowKeys.length ? rowKeys.length * rowH + S.mk : 0;
+  const rowH = S.mk * (S.phone ? 4.8 : 3.6), rowsBand = rowKeys.length ? rowKeys.length * rowH + S.mk : 0;
   const baseY = h - xTitleH - xBand, plotB = baseY - rowsBand, plotT = topPad;
   const ys = (yLog ? logScale : linScale)(yd[0], yd[1], plotB - inset * .6, plotT + inset * .4);
   const yLab = ym.time ? timeLabel([]) : ym.tick;
   const yt = ym.time ? [] : (yLog ? logTicks : linTicks)(ys, yLab, S, 'v');
-  // horizontal layout
   const yLabW = Math.max(0, ...yt.map(t => tw(yLab(t), S.tick, 400, true)), ...rowKeys.map(k => tw(k, S.tick, 400, true)));
   const plotL = Math.ceil(yLabW + S.tickLen + S.tick * .5);
   const colW = k => Math.max(tw(k, S.tick, 400, true) + S.tick * .6, S.mk * 6);
@@ -354,7 +356,6 @@ function renderScatter(ctx){
   let xt;
   if (xm.time){ const r = timeTicks(xs, S); xt = r.t; xLabel = r.lab; }
   else xt = (xLog ? logTicks : linTicks)(xs, xLabel, S, 'h');
-  // axes
   let axes = quadrant(ctx, xm, ym, xs, ys, xLog, yLog, { plotL, plotR, plotT, plotB }) + axisY(S, ys, yt, yLab, plotL, plotT, baseY) + axisX(S, xs, xt, xLabel, baseY, plotL, plotR);
   axes += T(0, S.axisTitle * .95, axisName(ym, yLog), { size: S.axisTitle, weight: 500, fill: COLOR.muted });
   axes += T((plotL + plotR) / 2, h - S.axisTitle * .35, axisName(xm, xLog), { size: S.axisTitle, weight: 500, fill: COLOR.muted, anchor: 'middle' });
@@ -371,14 +372,11 @@ function renderScatter(ctx){
     axes += T(cx, baseY + S.tickLen + S.tick * 1.15, k, { size: S.tick, weight: 400, mono: true, fill: COLOR.tick, anchor: 'middle' });
     cx0 += cw + S.tick * 1.4;
   }
-  // positions
   const marks = [];
   const push = (p, X, Y, free) => marks.push({ key: p.id, id: p.id, fam: p.fam, p, X, Y, free, html: markerSVG(p.L, S) });
   for (const d of main) push(d.p, xs(d.xv), ys(d.yv), true);
   for (const k of colKeys){ const g = cols.get(k).map(d => ({ p: d.p, X: colX[k], Y: ys(d.yv) })); swarm(g, 'x', S.mk * 2.4); g.forEach(q => push(q.p, q.X, q.Y, false)); }
-  for (const k of rowKeys){ const g = rows.get(k).map(d => ({ p: d.p, X: xs(d.xv), Y: rowY[k] })); swarm(g, 'y', S.mk * 1.1); g.forEach(q => push(q.p, q.X, q.Y, false)); }
-  // overlap rule: marks closer than 2.5 × radius are pushed apart symmetrically until they clear;
-  // a displaced mark keeps a hairline back to a 1px dot at its true position
+  for (const k of rowKeys){ const g = rows.get(k).map(d => ({ p: d.p, X: xs(d.xv), Y: rowY[k] })); swarm(g, 'y', S.mk * (S.phone ? 2 : 1.1)); g.forEach(q => push(q.p, q.X, q.Y, false)); }
   const free = marks.filter(m => m.free), minD = S.mk * 2.5;
   free.forEach(m => { m.tx = m.X; m.ty = m.Y; });
   for (let it = 0; it < 60; it++){
@@ -394,7 +392,6 @@ function renderScatter(ctx){
   let truth = '';
   for (const m of free) if (Math.hypot(m.X - m.tx, m.Y - m.ty) > 1.5)
     truth += `<g data-fam="${esc(m.fam)}" data-id="${esc(m.id)}"><line x1="${f1(m.tx)}" y1="${f1(m.ty)}" x2="${f1(m.X)}" y2="${f1(m.Y)}" stroke="${COLOR.muted}" stroke-width="${S.leader}"/><circle cx="${f1(m.tx)}" cy="${f1(m.ty)}" r="${f1(S.hair * 1.2)}" fill="${COLOR.ink}"/></g>`;
-  // family lines: same model, different effort only
   const fams = {}; marks.filter(m => m.free && m.fam.startsWith('f:')).forEach(m => (fams[m.fam] = fams[m.fam] || []).push(m));
   let lines = truth; const obstacles = [];
   for (const [f, ms] of Object.entries(fams)){
@@ -403,7 +400,6 @@ function renderScatter(ctx){
     lines += `<polyline data-fam="${esc(f)}" points="${ms.map(m => f1(m.X) + ',' + f1(m.Y)).join(' ')}" fill="none" stroke="${ms[0].p.L.color}" stroke-opacity=".6" stroke-width="${S.line}" stroke-linejoin="round" stroke-linecap="round"/>`;
     for (let i = 1; i < ms.length; i++){ const a = ms[i - 1], b = ms[i], n = Math.ceil(Math.hypot(b.X - a.X, b.Y - a.Y) / (S.mk * 2)); for (let j = 1; j < n; j++){ const t = j / n; obstacles.push({ x: a.X + (b.X - a.X) * t - S.line, y: a.Y + (b.Y - a.Y) * t - S.line, w: S.line * 2, h: S.line * 2, owner: f }); } }
   }
-  // reference line (off by default; states a plain fact)
   const dots = `stroke="${COLOR.ref}" stroke-width="${f1(S.line * 1.2)}" stroke-dasharray="0 ${f1(S.line * 3)}" stroke-linecap="round" fill="none"`;
   if (cfg.ref === 'on' && def.ref === 'frontier'){
     const free = marks.filter(m => m.free).sort((a, b) => xm.get(a.p) - xm.get(b.p) || ym.get(b.p) - ym.get(a.p));
@@ -415,7 +411,6 @@ function renderScatter(ctx){
     const lo = Math.max(xd[0], yd[0]), hi = Math.min(xd[1], yd[1]);
     if (lo < hi) lines += `<line data-ref="1" x1="${f1(xs(lo))}" y1="${f1(ys(lo))}" x2="${f1(xs(hi))}" y2="${f1(ys(hi))}" ${dots}/>`;
   }
-  // labels
   marks.forEach(m => obstacles.push(markObstacle(m, S)));
   obstacles.push({ x: 0, y: 0, w: tw(axisName(ym, yLog), S.axisTitle, 500) + S.tick, h: topPad * .8, owner: '-' });
   rankLabels(marks, S, ctx.hl);
@@ -497,15 +492,35 @@ function renderMap(ctx){
   return { axes, lines: '', marks, labels: renderLabels(placed, S), hits: marks.map(m => ({ id: m.id, x: m.X, y: m.Y })), h };
 }
 
-/* COLUMNS — one vertical bar per model, tallest first, values on top, lab
-   shape under each bar and the model name slanted below it. Scores share a
-   fixed 0–100 scale so the score charts read against each other. */
+const ranked = ({ pieces, def }, vm) => pieces.filter(p => vm.get(p) != null).sort((a, b) => vm.get(b) - vm.get(a) || a.name.localeCompare(b.name))
+  .concat(pieces.filter(p => vm.get(p) == null)).slice(0, def.limit);
+const renderBars = ctx => ctx.S.phone ? renderRows(ctx) : renderColumns(ctx);
+function renderRows(ctx){
+  const { S, w, def, hl } = ctx, vm = M[def.value], rows = ranked(ctx, vm);
+  const gap = S.labelGap * 1.5, nameX = S.mk * 2.9 + gap, lineH = S.label * 1.25, bar = S.mk * 2;
+  const nameW = Math.max(0, ...rows.map(p => tw(p.full, S.label, 500))), x1 = w - tw('100', S.label, 500, true) - gap;
+  const beside = x1 - nameX - nameW - gap * 2 >= S.mk * 8, x0 = beside ? nameX + nameW + gap * 2 : nameX;
+  const xs = linScale(0, 100, x0, x1), top = S.tick * 1.9, marks = [], hits = [];
+  let y = top;
+  for (const p of rows){
+    const v = vm.get(p), names = beside ? [p.full] : wrap(p.full, S.label, w - nameX, 500);
+    const nameH = beside ? 0 : names.length * lineH, h = beside ? S.rowH : nameH + S.rowH, cy = nameH + (beside ? h / 2 : bar), end = xs(v ?? 0), r = Math.min(S.hair * 2.5, end - x0);
+    let html = `<g transform="translate(${f1(S.mk * 1.45)} ${f1(beside ? cy : lineH * .6)})">${markerSVG(p.L, S)}</g>`;
+    names.forEach((name, i) => { html += T(nameX, beside ? cy + S.label * .36 : lineH * (i + .95), name, { size: S.label, weight: 500, fill: p.id === hl ? COLOR.ink : COLOR.text }); });
+    if (end - x0 > .5) html += `<path d="M${f1(x0)},${f1(cy - bar / 2)}H${f1(end - r)}a${f1(r)},${f1(r)} 0 0 1 ${f1(r)},${f1(r)}V${f1(cy + bar / 2 - r)}a${f1(r)},${f1(r)} 0 0 1 ${f1(-r)},${f1(r)}H${f1(x0)}Z" fill="${p.L.color}"/>`;
+    html += T(end + gap, cy + S.label * .36, fmtScore(v), { size: S.label, weight: 500, mono: true, fill: v == null ? COLOR.faint : COLOR.ink });
+    marks.push({ key: p.id, id: p.id, fam: p.fam, p, X: 0, Y: y, html, row: true });
+    hits.push({ id: p.id, x: 0, y, w, h, px: end, py: y + cy, below: true });
+    y += h;
+  }
+  let axes = '';
+  for (const t of [0, 25, 50, 75, 100]) axes += `<line x1="${f1(xs(t))}" y1="${f1(top - S.tickLen)}" x2="${f1(xs(t))}" y2="${f1(y)}" stroke="${t ? COLOR.grid : COLOR.axis}" stroke-width="${S.hair}"${t ? ` stroke-dasharray="${f1(S.hair * 2)} ${f1(S.hair * 3)}"` : ''}/>`;
+  for (const t of [0, 50, 100]) axes += T(xs(t), S.tick, String(t), { size: S.tick, weight: 400, mono: true, fill: COLOR.tick, anchor: 'middle' });
+  return { axes, lines: '', marks, labels: '', hits, h: y };
+}
 function renderColumns(ctx){
-  const { S, w, def } = ctx, vm = M[def.value];
-  const rows = ctx.pieces.filter(p => vm.get(p) != null).sort((a, b) => vm.get(b) - vm.get(a) || a.name.localeCompare(b.name))
-    .concat(ctx.pieces.filter(p => vm.get(p) == null)).slice(0, def.limit);
+  const { S, w, def } = ctx, vm = M[def.value], rows = ranked(ctx, vm);
   const n = Math.max(rows.length, 1), ANG = 50, COS = Math.cos(ANG * Math.PI / 180), SIN = Math.sin(ANG * Math.PI / 180);
-  // the left gutter holds the scale and the slanted name of the first bar
   let slot = w / n, nameSize, nameW, padL = 0;
   for (let k = 0; k < 3; k++){
     nameSize = Math.min(S.tick, slot * .66);
@@ -515,7 +530,6 @@ function renderColumns(ctx){
   }
   const size = Math.min(S.tick, slot * .62), mk = Math.min(S.mk, slot * .3), Sx = Object.assign({}, S, { mk });
   const bw = Math.max(2, Math.min(slot * .68, S.mk * 5)), rr = Math.min(bw / 2, S.hair * 2.5);
-  // a fixed height (the page's plot or an export frame) holds the bars and the slanted names together
   const top = size * 1.6, below = mk * 3.4 + S.labelGap * 2, nameH = nameW * SIN + S.hair;
   const plotH = ctx.exp ? Math.max(S.rowH * 3, ctx.h - top - below - nameH) : ctx.h || S.rowH * 10, base = top + plotH;
   const sc = linScale(0, 100, base, top);
@@ -591,7 +605,7 @@ const CHARTS = [
     title: () => 'Which Pieces are alike', caption: () => 'Pieces sit close together when their sound, picture, structure and title measure alike. Directions carry no meaning.',
     height: w => w < 560 ? 380 : Math.round(Math.min(480, w * .42)),
     tip: p => [['Uniqueness', fmtScore(p.uniqueness)], ['Complexity', fmtScore(p.complexity)], ['Sync', fmtScore(p.sync)]] },
-  { key:'sync', render:renderColumns, value:'sync', controls:[], defaults:{}, height: w => w < 560 ? 168 : 240,
+  { key:'sync', render:renderBars, value:'sync', controls:[], defaults:{}, height: w => w < 560 ? 168 : 240,
     title: () => 'Sync', caption: () => M.sync.say,
     tip: p => [['Sync', fmtScore(p.sync)], ['Event', fmtScore(p.syncEvent)], ['Continuous', fmtScore(p.syncCont)], ['Lag', p.lagMs != null ? p.lagMs + ' ms' : 'n/a']] },
   { key:'to', render:renderScatter, ref:'diagonal', refName:'1:1', needsDetail:true,
@@ -609,7 +623,7 @@ const CHARTS = [
   { key:'words', render:renderWords, controls:[], defaults:{},
     title: () => 'Words in titles', caption: () => 'Each mark is one model that used the word in its Piece’s title. Words like “the” are left out.',
     tip: () => [] },
-  ...['complexity', 'uniqueness'].map(k => ({ key:'col-' + k, render:renderColumns, value:k, controls:[], defaults:{}, height: w => w < 560 ? 168 : 240,
+  ...['complexity', 'uniqueness'].map(k => ({ key:'col-' + k, render:renderBars, value:k, controls:[], defaults:{}, height: w => w < 560 ? 168 : 240,
     title: () => M[k].label, caption: () => M[k].say,
     tip: p => k === 'complexity' ? [['Complexity', fmtScore(p.complexity)], ['Music', fmtScore(p.musicComplexity)], ['Picture', fmtScore(p.pictureComplexity)]]
       : [['Uniqueness', fmtScore(p.uniqueness)]] })),
@@ -753,11 +767,10 @@ function Legend(view){
         onChip(labIdentity(b.dataset.lab), e);
       });
     });
-    // hovering a lab lights up its models in this chart
     g.querySelectorAll('[data-lab]').forEach(b => {
       b.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse'){ view.hoverLab = b.dataset.lab; view.applyFocus(); } });
       b.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && view.hoverLab && !view.stickyLab){ view.hoverLab = null; view.applyFocus(); } });
-      b.addEventListener('focus', () => { view.hoverLab = b.dataset.lab; view.applyFocus(); });
+      b.addEventListener('focus', () => { if (b._touch) return; view.hoverLab = b.dataset.lab; view.applyFocus(); });
       b.addEventListener('blur', () => { if (!view.stickyLab){ view.hoverLab = null; view.applyFocus(); } });
     });
     g.querySelector('[data-reset]')?.addEventListener('click', () => { state.labs = null; commit(); view.legend.querySelector('[data-lab]')?.focus(); });
@@ -856,7 +869,7 @@ class ChartView {
     if (this.heading) this.heading.textContent = def.question ? def.question(c) : ANALYSIS_CHARTS.find(a => a.key === def.key).question;
     if (def.needsDetail && !detailsRead) return;
     this.ctls.forEach(n => n.sync()); this.legend.sync();
-    const scene = this.scene = def.render(this.ctx(SIZE.page, w, def.height ? def.height(w) : 0));
+    const scene = this.scene = def.render(this.ctx(w < 560 ? SIZE.phone : SIZE.page, w, def.height ? def.height(w) : 0));
     this.svg.setAttribute('width', w); this.svg.setAttribute('height', scene.h); this.svg.setAttribute('viewBox', `0 0 ${w} ${scene.h}`);
     this.svg.setAttribute('aria-label', `${def.title(c)}: ${scene.hits.length} marks. Arrow keys move between Pieces, Enter selects, Escape clears.`);
     this.L.ax.innerHTML = scene.axes; this.L.ln.innerHTML = scene.lines;
@@ -911,9 +924,9 @@ class ChartView {
     const tw_ = this.tip.offsetWidth, th = this.tip.offsetHeight;
     let x = ax + 14, y = ay - th / 2;
     if (x + tw_ > W) x = ax - tw_ - 14;
-    if (x < 0) x = Math.max(0, Math.min(W - tw_, ax - tw_ / 2));
+    if (x < 0 || h.below) x = Math.max(0, Math.min(W - tw_, ax - tw_ / 2));
     y = Math.max(-8, Math.min(H - th + 8, y));
-    if (x < ax && x + tw_ > ax) y = ay + 14 + th > H ? ay - th - 14 : ay + 14;
+    if (h.below || (x < ax && x + tw_ > ax)) y = ay + 14 + th > H ? ay - th - 14 : ay + 14;
     this.tip.style.transform = `translate(${f1(x)}px, ${f1(y)}px)`;
   }
   nearest(px, py){
@@ -1043,7 +1056,6 @@ async function readPieceDetail({ id, detailUrl }){
 }
 (async () => {
   cssTokens();
-  // The charts measure and export with their own embedded faces.
   const faces = document.createElement('style');
   faces.id = 'fontfaces';
   faces.textContent = chartFonts;
@@ -1058,18 +1070,16 @@ async function readPieceDetail({ id, detailUrl }){
   toolbar.mount();
   views = CHARTS.map(d => new ChartView(d));
   for (const v of views){
-    // On Analysis each chart sits under the question it answers.
     const slot = root.querySelector(`[data-chart-slot="${v.def.key}"]`);
     v.heading = slot.querySelector('.q-title');
     slot.append(v.sec);
   }
   commit({ fromAddress: true });
+  root.classList.add('drawn');
   const linked = new URLSearchParams(location.hash.slice(1)).get('chart') || new URLSearchParams(location.search).get('chart');
   if (linked) document.getElementById('chart-' + (linked === 'col-sync' ? 'sync' : linked))?.scrollIntoView({ block: 'start' });
-  // The charts and tooltip rows that need a Piece's detail fill in when every detail is read.
   const read = new Set();
   while (read.size < field.length){
-    // Fetch independently of the Worker and keep each successful read on retry.
     const pending = field.filter(p => !read.has(p.id));
     for (let i = 0; i < pending.length; i += 8){
       await Promise.allSettled(pending.slice(i, i + 8).map(async p => {

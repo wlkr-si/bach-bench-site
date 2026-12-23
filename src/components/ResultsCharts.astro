@@ -3,6 +3,7 @@ import '../styles/charts.css';
 import { ANALYSIS_CHARTS } from '../lib/analysis-charts.mjs';
 
 const { revision, titleWordCounts, pieces } = Astro.locals.vault;
+const barCharts = ['sync', 'col-complexity', 'col-uniqueness'];
 const chartData = {
   revision,
   titleWordCounts,
@@ -16,7 +17,7 @@ const chartData = {
 <div class="chart-toolbar" id="toolbar"></div>
 <div class="charts" id="charts">
   {ANALYSIS_CHARTS.map(({ key, question, height }) => (
-    <section class="q" data-chart-slot={key} style={`min-height:${height}px`}>
+    <section class="q" data-chart-slot={key} style={`--reserve:${height}px;${barCharts.includes(key) ? `--reserve-rows:${pieces.length * 24 + 270}px` : ''}`}>
       <h2 class="q-title">{question}</h2>
     </section>
   ))}

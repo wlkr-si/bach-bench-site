@@ -129,8 +129,26 @@ svg.pl.dim .ln [data-fam]:not(.on){opacity:.15}
 @media (max-width:640px){
   .cf{padding:12px 12px 10px;border-radius:10px}
   .combo{width:100%;order:5}
-  .chart-toolbar{position:static}
+  .chart-toolbar{position:relative}
   .cf-tools{width:100%;order:3}
+  .results-page{--ctl-h:46px;--chip-h:44px}
+  .combo input{font-size:16px}
+  .combo .x{width:44px;height:44px;margin-right:-4px}
+  .lb-list li,.menu button{height:44px}
+  .cf-tools .sel{flex:1 1 auto}
+  .cf-tools select{flex:1}
+  .cf-tools .ctl{flex:1 1 auto;justify-content:center}
+  .seg{flex:1 1 auto;padding:0}
+  .seg .k{display:none}
+  .seg button{flex:1;min-width:44px;height:44px}
+  .opt{width:44px;height:44px;margin:-12px -14px -12px 0}
+  .legend{gap:0 6px}
+  .chip{min-width:44px}
+  .chip.ref{height:auto;min-height:28px;line-height:1.35;text-align:left}
+}
+@media (max-width:350px){
+  .legend{gap:0 6px;margin-left:0}
+  .chip{padding-inline:0}
 }
 
 .results-title { display:flex; align-items:baseline; justify-content:space-between; margin:12px 0 16px; }
@@ -139,5 +157,9 @@ svg.pl.dim .ln [data-fam]:not(.on){opacity:.15}
 @media (hover:hover) and (pointer:fine){ .results-title a:hover { color:var(--ink); } }
 
 .lb-list .none{padding:8px 10px;color:var(--faint);cursor:default}
-/* Hold the charts' space while they draw, so the page below doesn't jump. */
 .charts:empty{min-height:100vh}
+.charts .q{min-height:var(--reserve)}
+@media (max-width:617px){
+  .charts .q{min-height:var(--reserve-rows,var(--reserve))}
+  .charts.drawn .q[style*="--reserve-rows"]{min-height:0}
+}
