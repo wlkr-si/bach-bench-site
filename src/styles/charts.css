@@ -100,23 +100,21 @@
 .tip{position:absolute;z-index:15;left:0;top:0;min-width:176px;max-width:240px;padding:8px 10px 9px;border-radius:8px;background:color-mix(in srgb,var(--pop) 97%,transparent);box-shadow:0 0 0 1px var(--line-2),0 12px 32px var(--lift);font-size:12px;line-height:1.4;pointer-events:none;opacity:0;transition:opacity 120ms var(--ease-out)}
 .tip.show{opacity:1}
 .tip.pinned{pointer-events:auto}
-.tip .who{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--ink)}
-.tip .who svg{flex:none}
-.tip .who span{overflow-wrap:anywhere}
-.tip .who em{font-style:normal;font-weight:500;color:var(--muted)}
-.tip .ttl{margin:1px 0 6px 16px;color:var(--muted);font-style:italic}
-.tip dl{display:grid;grid-template-columns:1fr auto;gap:1px 14px;margin:0}
-.tip dt{color:var(--muted)} .tip dd{margin:0;font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums;text-align:right;color:var(--ink)}
-.tip a{display:flex;justify-content:space-between;margin-top:7px;padding-top:6px;border-top:1px solid var(--line-2);color:var(--text);font-weight:500}
-.tip a:hover{color:var(--focus)}
+:is(.tip,.facts) .who{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--ink)}
+:is(.tip,.facts) .who svg{flex:none}
+:is(.tip,.facts) .who span{overflow-wrap:anywhere}
+:is(.tip,.facts) .who em{font-style:normal;font-weight:500;color:var(--muted)}
+:is(.tip,.facts) .ttl{margin:1px 0 6px 16px;color:var(--muted);font-style:italic}
+:is(.tip,.facts) dl{display:grid;grid-template-columns:1fr auto;gap:1px 14px;margin:0}
+:is(.tip,.facts) dt{color:var(--muted)} :is(.tip,.facts) dd{margin:0;font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums;text-align:right;color:var(--ink)}
+:is(.tip,.facts) a{display:flex;justify-content:space-between;margin-top:7px;padding-top:6px;border-top:1px solid var(--line-2);color:var(--text);font-weight:500}
+:is(.tip,.facts) a:hover{color:var(--focus)}
 
 /* ============== MARKS: motion (transform + opacity only) ============== */
 svg.pl .m{transition:transform 240ms var(--ease-out)}
 svg.pl .mi{transform-box:fill-box;transform-origin:center;transition:opacity 200ms var(--ease-out),transform 200ms var(--ease-out);transition-delay:var(--d,0ms)}
 svg.pl .m.enter .mi{opacity:0;transform:scale(.6)}
-svg.pl .m.row.enter .mi{transform:translateX(-4px)}
 svg.pl .m.exit .mi{opacity:0;transform:scale(.6);transition-delay:0ms}
-svg.pl .m.row.exit .mi{transform:none}
 svg.pl .lbl{transition:opacity 180ms var(--ease-out)}
 svg.pl .lbl.hide{opacity:0;transition:none}
 svg.pl .ln path,svg.pl .ln polyline{transition:opacity 180ms var(--ease-out)}
@@ -162,7 +160,4 @@ svg.pl.dim .ln [data-fam]:not(.on){opacity:.15}
 .lb-list .none{padding:8px 10px;color:var(--faint);cursor:default}
 .charts:empty{min-height:100vh}
 .charts .q{min-height:var(--reserve)}
-@media (max-width:617px){
-  .charts .q{min-height:var(--reserve-rows,var(--reserve))}
-  .charts.drawn .q[style*="--reserve-rows"]{min-height:0}
-}
+.charts.drawn .bar-slot{min-height:0}
