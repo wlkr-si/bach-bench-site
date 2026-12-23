@@ -101,6 +101,12 @@ function wrap(str, size, maxW, weight = 400, italic = false){
   for (const w of str.split(' ')){ const t = cur ? cur + ' ' + w : w; if (cur && tw(t, size, weight, false, italic) > maxW){ out.push(cur); cur = w; } else cur = t; }
   if (cur) out.push(cur); return out;
 }
+function breakLine(line, size, maxW, weight){
+  if (tw(line, size, weight) <= maxW) return [line];
+  const out = []; let cur = '';
+  for (const ch of line){ if (cur && tw(cur + ch, size, weight) > maxW){ out.push(cur); cur = ch; } else cur += ch; }
+  out.push(cur); return out;
+}
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const f1 = n => Math.round(n * 10) / 10;
 function T(x, y, str, { size, weight = 500, fill = COLOR.text, mono = false, italic = false, anchor = 'start', halo = 0, ls = 0, attrs = '' }){
@@ -503,7 +509,7 @@ function renderRows(ctx){
   const xs = linScale(0, 100, x0, x1), top = S.tick * 1.9, marks = [], hits = [];
   let y = top;
   for (const p of rows){
-    const v = vm.get(p), names = beside ? [p.full] : wrap(p.full, S.label, w - nameX, 500);
+    const v = vm.get(p), names = beside ? [p.full] : wrap(p.full, S.label, w - nameX, 500).flatMap(line => breakLine(line, S.label, w - nameX, 500));
     const nameH = beside ? 0 : names.length * lineH, h = beside ? S.rowH : nameH + S.rowH, cy = nameH + (beside ? h / 2 : bar), end = xs(v ?? 0), r = Math.min(S.hair * 2.5, end - x0);
     let html = `<g transform="translate(${f1(S.mk * 1.45)} ${f1(beside ? cy : lineH * .6)})">${markerSVG(p.L, S)}</g>`;
     names.forEach((name, i) => { html += T(nameX, beside ? cy + S.label * .36 : lineH * (i + .95), name, { size: S.label, weight: 500, fill: p.id === hl ? COLOR.ink : COLOR.text }); });
@@ -738,11 +744,8 @@ function ModelSearch(){
   g.sync = () => { const p = state.hl && pieces().find(q => q.id === state.hl); if (document.activeElement !== input) input.value = p ? p.full : ''; g.classList.toggle('has', !!state.hl); };
   g.sync(); return g;
 }
-/* Legend chips double as the lab filter, shared by every chart.
-   Click: isolate when nothing is filtered, otherwise add/remove that lab.
-   Alt/Option-click: hide just that lab. Clicking the only shown lab resets. */
 function onChip(L, e){
-  const all = legendLabs().map(x => x.slug);
+  const all = labsPresent().map(x => x.slug);
   let vis = visibleSet();
   if (e.altKey){ vis = vis || new Set(all); vis.delete(L.slug); }
   else if (!vis) vis = new Set([L.slug]);
@@ -915,7 +918,7 @@ class ChartView {
     const p = pieces().find(q => q.id === id), h = this.scene.hits.find(q => q.id === id); if (!p || !h) return;
     if (!p.detailed){
       p.detailed = 'reading';
-      void readPieceDetail(p).then(detail => { Object.assign(p, detail, { detailed: 'read' }); if (this.focusId === id) this.showTip(id); }, () => { p.detailed = null; });
+      void readPieceDetail(p).then(detail => { Object.assign(p, detail, { detailed: 'read' }); if (this.focusId !== id) return; const follow = this.keyed && !this.outOfView(); this.showTip(id); if (follow) this.reveal(); }, () => { p.detailed = null; });
     }
     const c = state.c[this.def.key], rows = [['Lab', p.lab], ...this.def.tip(p, this.def.cfg ? this.def.cfg(c) : c)].filter(([, v]) => p.detailed === 'read' || v !== 'n/a');
     this.tip.innerHTML = `<div class="who">${markerIcon(p.L)}<span>${esc(p.name)}</span>${p.effort && p.fam.startsWith('f:') ? `<em>${esc(p.effort)}</em>` : ''}</div><div class="ttl">${esc(p.title)}</div>${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}<a href="/p/${encodeURIComponent(p.id)}" target="_blank" rel="noopener" tabindex="-1">Open Piece <span aria-hidden="true">→</span></a>`;
@@ -925,10 +928,20 @@ class ChartView {
     let x = ax + 14, y = ay - th / 2;
     if (x + tw_ > W) x = ax - tw_ - 14;
     if (x < 0 || h.below) x = Math.max(0, Math.min(W - tw_, ax - tw_ / 2));
-    y = Math.max(-8, Math.min(H - th + 8, y));
-    if (h.below || (x < ax && x + tw_ > ax)) y = ay + 14 + th > H ? ay - th - 14 : ay + 14;
+    y = Math.max(0, Math.min(H - th + 8, y));
+    if (h.below || (x < ax && x + tw_ > ax)) y = ay + 14 + th > H && ay - th - 14 >= 0 ? ay - th - 14 : ay + 14;
+    if (h.below && y + th > H){ x = 0; y = ay + 8; }
     this.tip.style.transform = `translate(${f1(x)}px, ${f1(y)}px)`;
   }
+  outOfView(){
+    const h = this.scene.hits.find(q => q.id === this.focusId); if (!h) return 0;
+    const plot = this.svg.getBoundingClientRect(), tip = this.tip.getBoundingClientRect(), bar = toolbar.bar, gap = 8, y = h.w ? h.py : h.y;
+    const [from, to] = h.below ? [h.y, h.y + h.h] : [y - SIZE.page.hit / 2, y + SIZE.page.hit / 2];
+    const above = Math.min(tip.top, plot.top + from) - gap - (bar && getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0);
+    const below = Math.max(tip.bottom, plot.top + to) + gap - document.documentElement.clientHeight;
+    return above < 0 ? above : Math.max(0, Math.min(above, below));
+  }
+  reveal(){ const by = this.outOfView(); if (by) scrollBy({ top: by, behavior: 'instant' }); }
   nearest(px, py){
     let best = null, bd = SIZE.page.hit;
     for (const h of this.scene.hits){
@@ -939,7 +952,7 @@ class ChartView {
   }
   wire(){
     const svg = this.svg, pos = e => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    svg.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || this.pinned) return; const h = this.nearest(...pos(e)); const id = h ? h.id : null; if (id !== this.focusId){ this.focusId = id; this.applyFocus(); } svg.style.cursor = h ? 'pointer' : ''; });
+    svg.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || this.pinned) return; const h = this.nearest(...pos(e)); const id = h ? h.id : null; if (id !== this.focusId){ this.keyed = false; this.focusId = id; this.applyFocus(); } svg.style.cursor = h ? 'pointer' : ''; });
     svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !this.pinned){ this.focusId = null; this.applyFocus(); } });
     svg.addEventListener('click', e => {
       const h = this.nearest(...pos(e));
@@ -947,7 +960,6 @@ class ChartView {
       if (!h){ this.pinned = false; this.focusId = null; if (state.hl){ state.hl = null; commit({ labelsOnly: true }); } else this.applyFocus(); return; }
       const same = state.hl === h.id; this.pinned = !same; this.focusId = same ? null : h.id; state.hl = same ? null : h.id; commit({ labelsOnly: true });
     });
-    // keyboard: one tab stop per plot, arrows walk the marks in reading order
     const order = () => { const seen = new Set(); return this.scene.hits.filter(h => !seen.has(h.id) && seen.add(h.id)).sort((a, b) => (a.w ? a.x - b.x || a.y - b.y : a.x - b.x || a.y - b.y)); };
     svg.addEventListener('keydown', e => {
       const o = order(); if (!o.length) return;
@@ -959,13 +971,13 @@ class ChartView {
           const cur = o[Math.max(i, 0)]; const cands = o.filter(h => (e.key === 'ArrowUp' ? h.y < cur.y - 1 : h.y > cur.y + 1));
           if (i < 0) i = 0; else if (cands.length){ cands.sort((a, b) => Math.hypot((a.x - cur.x) * .5, a.y - cur.y) - Math.hypot((b.x - cur.x) * .5, b.y - cur.y)); i = o.indexOf(cands[0]); }
         } else i = i < 0 ? 0 : (i + (e.key === 'ArrowRight' ? 1 : -1) + o.length) % o.length;
-        this.focusId = o[i].id; this.applyFocus();
+        this.focusId = o[i].id; this.keyed = true; this.applyFocus(); this.reveal();
       } else if (e.key === 'Enter' || e.key === ' '){
         e.preventDefault(); if (!this.focusId) return; const same = state.hl === this.focusId; state.hl = same ? null : this.focusId; commit({ labelsOnly: true });
       } else if (e.key === 'Escape'){ this.pinned = false; this.focusId = null; if (state.hl){ state.hl = null; commit({ labelsOnly: true }); } else this.applyFocus(); }
     });
     svg.addEventListener('blur', () => { if (!this.pinned){ this.focusId = null; this.applyFocus(); } });
-    document.addEventListener('pointerdown', e => { if (this.pinned && !this.sec.contains(e.target)){ this.pinned = false; this.focusId = null; this.applyFocus(); } });
+    document.addEventListener('pointerdown', e => { this.keyed = false; if (this.pinned && !this.sec.contains(e.target)){ this.pinned = false; this.focusId = null; this.applyFocus(); } });
   }
 }
 

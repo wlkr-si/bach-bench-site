@@ -468,6 +468,10 @@
     display: none;
   }
   .spread-mark span {
+    width: max-content;
+    max-width: min(220px, calc(184px + var(--at) * 1px));
+    white-space: normal;
+    overflow-wrap: anywhere;
     transform: translate(calc(var(--at) * -1%), 2px) scale(0.98);
   }
   .spread-mark.on span {

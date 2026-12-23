@@ -100,6 +100,8 @@
 .tip.show{opacity:1}
 .tip.pinned{pointer-events:auto}
 .tip .who{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--ink)}
+.tip .who svg{flex:none}
+.tip .who span{overflow-wrap:anywhere}
 .tip .who em{font-style:normal;font-weight:500;color:var(--muted)}
 .tip .ttl{margin:1px 0 6px 16px;color:var(--muted);font-style:italic}
 .tip dl{display:grid;grid-template-columns:1fr auto;gap:1px 14px;margin:0}
