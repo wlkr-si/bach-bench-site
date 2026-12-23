@@ -12,6 +12,7 @@
 @media (min-width:900px) { .results-page { --gutter:32px; } }
 .results-page :is(.chart-toolbar,.charts) { font-family:var(--font); font-size:14px; line-height:1.5; }
 .results-page :is(.chart-toolbar,.charts) :focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.results-page :is(.combo input,.sel select):focus-visible { outline:none; }
 /* =========================== CONTROLS =========================== */
 .ctl,.seg,.sel,.combo{height:var(--ctl-h);border:1px solid var(--line-2);border-radius:var(--radius);background:var(--card);font-size:var(--ctl-fs);font-weight:500;color:var(--text);transition:border-color 120ms ease,background-color 120ms ease}
 .ctl{display:inline-flex;align-items:center;gap:6px;padding:0 9px;cursor:pointer;white-space:nowrap}
