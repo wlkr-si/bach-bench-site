@@ -12,6 +12,9 @@ export function shapePath(shape, s){
     case 'triangleDown': return poly(3, s * 1.5, Math.PI / 2).replace(/,(-?[\d.]+)/g, (_, y) => ',' + f1(+y - s * .25));
     case 'diamond': return poly(4, s * 1.28, -Math.PI / 2);
     case 'hexagon': return poly(6, s * 1.1, 0);
+    case 'hourglass': { const x = s * 1.05, y = s * 1.2, n = s * .22; return `M${f1(-x)},${f1(-y)}H${f1(x)}L${f1(n)},0L${f1(x)},${f1(y)}H${f1(-x)}L${f1(-n)},0Z`; }
+    case 'dome': { const r = s * 1.25, y = f1(s * .62); return `M${f1(-r)},${y}a${f1(r)},${f1(r)} 0 0 1 ${f1(2 * r)},0Z`; }
+    case 'dash': { const x = s * 1.25, y = s * .42; return `M${f1(-x)},${f1(-y)}H${f1(x)}V${f1(y)}H${f1(-x)}Z`; }
     case 'cross': case 'plus': {
       const a = s * 1.25, t = s * .5, P = [[-t,-a],[t,-a],[t,-t],[a,-t],[a,t],[t,t],[t,a],[-t,a],[-t,t],[-a,t],[-a,-t],[-t,-t]];
       const rot = base === 'cross' ? Math.PI / 4 : 0, c = Math.cos(rot), si = Math.sin(rot);

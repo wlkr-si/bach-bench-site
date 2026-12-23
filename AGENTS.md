@@ -27,6 +27,10 @@ on the home page, the beam at the playhead in the gallery, the glow under play
 on Listen. Keep Anthropic, OpenAI, xAI and Google on one line in
 chart exports. Place the lab legend inside the chart, highlight that lab's
 models on hover or tap, and put the italic description in the footnote.
+Correct a wrong lab name from the Vault in `src/lib/lab-identity.mjs` only. A
+lab keeps its shape and colour there forever. Add a new lab at the end of the
+list with a shape no other lab uses. Labs without a place share the grey dash,
+and an unknown lab reads Unreported.
 Keep PNG, SVG and copy-link actions under the WLKR.SI mark. Use Analysis as
 the page name. Fix layout before adding explanatory copy.
 

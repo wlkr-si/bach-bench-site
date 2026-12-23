@@ -143,7 +143,13 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
-@media (max-width: 420px) {
+@media (max-width: 430px) {
+  .tiles--figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tiles--figures .tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   .tiles--figures .tile-value {
     font-size: 22px;
   }
@@ -460,6 +466,22 @@
   }
   .spread-note {
     display: none;
+  }
+  .spread-mark span {
+    width: max-content;
+    max-width: min(220px, calc(184px + var(--at) * 1px));
+    white-space: normal;
+    overflow-wrap: anywhere;
+    transform: translate(calc(var(--at) * -1%), 2px) scale(0.98);
+  }
+  .spread-mark.on span {
+    transform: translate(calc(var(--at) * -1%), 0);
+  }
+  .results thead th {
+    height: 44px;
+  }
+  .results th button {
+    height: 44px;
   }
   .q-title {
     font-size: 19px;

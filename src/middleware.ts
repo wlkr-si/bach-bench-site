@@ -1,5 +1,4 @@
 import { defineMiddleware } from 'astro:middleware';
-import { labIdentity } from './lib/lab-identity.mjs';
 import { readDetail, readIndex } from './lib/vault';
 import { readShareImages } from './lib/share-images';
 
@@ -39,7 +38,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
     (url.hostname === previewHost && url.searchParams.get('vault') === 'staging-images');
   try {
     locals.vault = await readIndex(staging, imageStaging);
-    locals.vault.pieces.forEach(({ lab }) => labIdentity(lab ?? ''));
     if ((!staging || imageStaging) && !imageRender && (pieceRoute || path === '/analysis')) {
       locals.shareImage = readShareImages(imageStaging ? 'staging' : 'live', locals.vault.revision);
     }

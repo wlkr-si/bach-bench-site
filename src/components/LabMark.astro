@@ -3,9 +3,9 @@ import { labIdentity } from '../lib/lab-identity.mjs';
 import { isOutline, shapePath } from '../lib/lab-shape.mjs';
 
 interface Props {
-  lab: string | null;
+  lab: string;
 }
-const { color, shape } = labIdentity(Astro.props.lab ?? '');
+const { color, shape } = labIdentity(Astro.props.lab);
 const outline = isOutline(shape);
 ---
 

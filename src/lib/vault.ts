@@ -1,4 +1,5 @@
 import { imageSources, vaultOrigin } from './image-paths.mjs';
+import { labName } from './lab-identity.mjs';
 
 export { vaultOrigin };
 
@@ -15,7 +16,7 @@ export type Piece = {
   title: string;
   model: string;
   modelName: string;
-  lab: string | null;
+  lab: string;
   effort: string | null;
   clipUrl: string;
   posterUrl: string;
@@ -78,7 +79,12 @@ export async function readIndex(staging: string | undefined, imageStaging = fals
       !Array.isArray(index.pieces) || !index.titleWordCounts) {
     throw new Error('Unexpected Vault index format');
   }
-  return { ...index, pieces: index.pieces.filter(({ withdrawn }) => withdrawn === false) };
+  return {
+    ...index,
+    pieces: index.pieces
+      .filter(({ withdrawn }) => withdrawn === false)
+      .map((piece) => ({ ...piece, lab: labName(piece.lab) })),
+  };
 }
 
 export async function readDetail(piece: Pick<Piece, 'slug' | 'detailUrl'>, revision: string) {
