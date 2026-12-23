@@ -68,7 +68,7 @@ const fmtUsd = v => v >= 1 ? `$${v.toFixed(2)}` : v >= 0.01 ? `$${v.toFixed(3)}`
 const fmtK = v => v >= 1000 ? trim0((v / 1000).toFixed(v % 1000 ? 1 : 0)) + 'k' : trim0(v.toPrecision(3));
 const fmtInt = v => v == null ? 'n/a' : Math.round(v).toLocaleString('en-US');
 const fmtScore = v => v == null ? 'n/a' : String(Math.round(v));
-const fmtSecTick = v => trim0(v.toPrecision(3)) + 's';
+const fmtSecTick = v => (v >= 1000 ? fmtInt(v) : trim0(v.toPrecision(3))) + 's';
 const fmtDate = t => { const d = new Date(t); return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; };
 const SAY_TOKENS = 'Tokens are as each provider reported for the single run that made the Piece.';
 /* Every metric a chart can put on an axis. `say` is the one plain sentence
