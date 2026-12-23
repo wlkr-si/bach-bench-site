@@ -2,6 +2,7 @@
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import '../styles/global.css';
+import SiteFooter from '../components/SiteFooter.astro';
 import textFace from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
 import { publicAddress } from '../lib/share';
 
@@ -40,5 +41,5 @@ const image = poster && publicAddress(poster);
     {image && <meta property="og:image" content={image} />}
     {image && <meta name="twitter:image" content={image} />}
   </head>
-  <body><slot /></body>
+  <body><slot /><SiteFooter /></body>
 </html>

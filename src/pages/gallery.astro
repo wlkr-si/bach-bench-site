@@ -1,7 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import SiteHeader from '../components/SiteHeader.astro';
-import SiteFooter from '../components/SiteFooter.astro';
 import ClipActions from '../components/clip/ClipActions.astro';
 import Icon from '../components/Icon.astro';
 import LabMark from '../components/LabMark.astro';
@@ -67,7 +66,6 @@ const entries = pieces.map(({ slug, title, modelName, clipUrl, posterUrl, detail
       <script is:inline type="application/json" data-entries set:html={JSON.stringify(entries).replace(/</g, '\\u003c')} />
     </> : <p>No Pieces available.</p>}
   </main>
-  <SiteFooter />
 </Layout>
 
 <script>
