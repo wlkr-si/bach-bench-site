@@ -35,7 +35,9 @@ Sync, Complexity and Uniqueness on Analysis are the wlkr/ui Bar Chart and Chart
 Legend. The files in `src/components/wlkr/` are copies: replace them from
 https://ui.wlkr.si/r/bar-chart.json and never edit them. `src/lib/shared-bars.tsx`
 connects them to the page, on Preact in place of React. Their exported images
-are still drawn by `renderColumns` in `src/lib/charts.mjs`.
+are still drawn by `renderColumns` in `src/lib/charts.mjs`. The home page bars are
+wlkr/ui Cut glass: `cut-glass-light.ts` there is a copy from
+https://ui.wlkr.si/r/cut-glass.json, and `src/lib/glass-bars.ts` shapes the bars.
 Keep PNG, SVG and copy-link actions under the WLKR.SI mark. Use Analysis as
 the page name. Fix layout before adding explanatory copy.
 

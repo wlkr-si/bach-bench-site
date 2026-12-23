@@ -57,7 +57,7 @@ const playlist = pieces.map(({ slug, title, modelName, clipUrl, posterUrl, detai
 
 <script>
   import { CLIP_SECONDS, createClipPlayer } from '../../lib/clip-player';
-  import { barLevels, canDrawGlass, createGlassBars, restingBars } from '../../lib/glass-bars';
+  import { barLevels, createGlassBars, restingBars, restingSun } from '../../lib/glass-bars';
   import { readDetail } from '../../lib/vault';
 
   type Entry = { slug: string; title: string; modelName: string; clipUrl: string; posterUrl: string; detailUrl: string };
@@ -73,14 +73,22 @@ const playlist = pieces.map(({ slug, title, modelName, clipUrl, posterUrl, detai
   const time = find('time');
   const film = find<HTMLAnchorElement>('open');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const restingSun = [0.55, -0.62];
-  const born = performance.now();
+  let born = 0;
 
-  const glass = canDrawGlass() ? createGlassBars(canvas) : undefined;
-  if (!glass) root.dataset.flat = '';
+  const glass = createGlassBars(canvas, {
+    ready: () => {
+      root.removeAttribute('data-flat');
+      born ||= performance.now();
+      wake();
+    },
+    failed: () => {
+      root.dataset.flat = '';
+      wake();
+    },
+  });
   const heights = Float32Array.from(restingBars, (height) => (still.matches ? height : 0.02));
   let levels: ReturnType<typeof barLevels> | undefined;
-  let sun = [...restingSun];
+  let sun: [number, number] = [restingSun[0], restingSun[1]];
   let aim = restingSun;
   let request = 0;
   let inView = true;
@@ -88,7 +96,7 @@ const playlist = pieces.map(({ slug, title, modelName, clipUrl, posterUrl, detai
   function frame(stamp: number) {
     const playing = player.status === 'playing';
     let moving = playing;
-    if (glass && inView) {
+    if (glass.ready && inView) {
       const goal = levels && playing && !still.matches ? levels(player.video.currentTime) : restingBars;
       const age = (stamp - born) / 1000;
       heights.forEach((height, bar) => {
@@ -99,9 +107,9 @@ const playlist = pieces.map(({ slug, title, modelName, clipUrl, posterUrl, detai
         heights[bar] = settled || still.matches ? goal[bar] : height + gap * speed;
         if (!settled && !still.matches) moving = true;
       });
-      sun = sun.map((value, axis) => value + (aim[axis] - value) * 0.1);
+      sun = [sun[0] + (aim[0] - sun[0]) * 0.1, sun[1] + (aim[1] - sun[1]) * 0.1];
       if (Math.abs(aim[0] - sun[0]) + Math.abs(aim[1] - sun[1]) > 0.004) moving = true;
-      glass.draw(heights, sun, moving);
+      if (glass.draw(heights, sun, moving)) moving = true;
     }
     const seconds = Math.min(player.video.currentTime, CLIP_SECONDS);
     line.style.transform = `scaleX(${seconds / CLIP_SECONDS})`;
@@ -172,24 +180,21 @@ const playlist = pieces.map(({ slug, title, modelName, clipUrl, posterUrl, detai
     } else if (event.target.closest('[data-stop]')) player.stop();
   });
 
-  if (glass) {
-    canvas.addEventListener('pointermove', ({ clientX, clientY, pointerType }) => {
-      if (pointerType !== 'mouse' || still.matches) return;
-      const box = canvas.getBoundingClientRect();
-      aim = [0.95 - ((clientX - box.left) / box.width) * 1.5, -1 + ((clientY - box.top) / box.height) * 0.9];
-      wake();
-    });
-    canvas.addEventListener('pointerleave', () => {
-      aim = restingSun;
-      wake();
-    });
-    glass.refresh(wake);
-    new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
-      if (inView) wake();
-    }).observe(canvas);
-  }
-  wake();
+  canvas.addEventListener('pointermove', ({ clientX, clientY, pointerType }) => {
+    if (pointerType !== 'mouse' || still.matches) return;
+    const box = canvas.getBoundingClientRect();
+    aim = [0.95 - ((clientX - box.left) / box.width) * 1.5, -1 + ((clientY - box.top) / box.height) * 0.9];
+    wake();
+  });
+  canvas.addEventListener('pointerleave', () => {
+    aim = restingSun;
+    wake();
+  });
+  glass.refresh(wake);
+  new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    if (inView) wake();
+  }).observe(canvas);
 </script>
 
 <style>
