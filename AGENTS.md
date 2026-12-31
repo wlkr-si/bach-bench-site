@@ -11,7 +11,7 @@ Read the catalogue from the Vault. Never publish
 attempt counts, opinions about Pieces or rankings of the music. Use the term
 Piece. Show the recorded picture and sound at full quality.
 
-Read https://board.wlkr.si/guide.md before designing anything. The home page
+Use the Prism design system at wlkr.si/prism. Read https://wlkr.si/prism.md before designing anything. The home page
 is eight bars of cut glass that play the Piece. The gallery lists every Piece
 by its detected notes. Pages follow the device between light and dark. The
 player, the artwork and exported images stay dark. Take colours from
